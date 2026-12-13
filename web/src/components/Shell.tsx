@@ -1,5 +1,7 @@
 import {
   Activity,
+  Store,
+  ClipboardList,
   Ban,
   BookOpenText,
   ChevronRight,
@@ -40,6 +42,8 @@ const userItems = [
 ]
 
 const adminItems = [
+  { to: '/console/admin/products', label: '商品管理', icon: Store },
+  { to: '/console/admin/briefs', label: '制作需求', icon: ClipboardList },
   { to: '/console/admin/organizations', label: '公司管理', icon: Building2 },
   { to: '/console/admin/users', label: '用户与邀请', icon: UsersRound },
   { to: '/console/admin/referrals', label: '邀请与充值', icon: CircleDollarSign },

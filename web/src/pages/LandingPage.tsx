@@ -62,6 +62,14 @@ const landingTools = [
 
 const releaseNotes = [
   {
+    date: '2026-12-13T22:00:00+08:00',
+    displayDate: '2026.12.13',
+    category: 'AI 超市',
+    title: '在线提交制作需求',
+    summary: '在商品详情页填写需求、附上参考图，提交后可凭编号与商家确认报价和交期。',
+    items: ['填写需求无需登录或提供 API Key，提交不扣费', '管理员可以管理商品、配置表单、预览提示词并跟进需求'],
+  },
+  {
     date: '2026-12-13T21:30:00+08:00',
     displayDate: '2026.12.13',
     category: '网站改版',

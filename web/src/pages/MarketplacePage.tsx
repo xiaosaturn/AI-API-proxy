@@ -1,3 +1,5 @@
+import { useQuery } from '@tanstack/react-query'
+import { BriefPage } from './BriefPage'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -8,7 +10,7 @@ import {
 import { ThemeToggle } from '../components/ThemeProvider'
 import { contactEmail, PublicFooter } from '../components/PublicFooter'
 import {
-  exampleURL, getIndustry, getService, industries, matchesService, services, showcases, type Service,
+  exampleURL, getIndustry, catalogue, industries, matchesService, price, showcases, type Service,
 } from '../data/marketplace'
 import './marketplace.css'
 
@@ -60,13 +62,13 @@ function ServiceCard({ item }: { item: Service }) {
       <div className="market-info">
         <h3>{item.name}</h3>
         <p>{item.delivery}</p>
-        <div className="market-value"><b><small>¥</small>{item.price.toFixed(2)}</b><span>查看详情 <ChevronRight size={15} /></span></div>
+        <div className="market-value"><b><small>¥</small>{(item.priceFen / 100).toFixed(2)}</b><span>查看详情 <ChevronRight size={15} /></span></div>
       </div>
     </Link>
   )
 }
 
-function Catalogue({ home }: { home: boolean }) {
+function Catalogue({ home, services }: { home: boolean; services: Service[] }) {
   const { id } = useParams()
   const [params] = useSearchParams()
   const query = params.get('q')?.trim() ?? ''
@@ -104,8 +106,7 @@ function Catalogue({ home }: { home: boolean }) {
   )
 }
 
-function Comparison({ item, detail = false }: { item: typeof showcases[number]; detail?: boolean }) {
-  const service = getService(item.product)!
+function Comparison({ item, service, detail = false }: { item: typeof showcases[number]; service: Service; detail?: boolean }) {
   const [split, setSplit] = useState(32)
   const src = exampleURL(service.examples[0])
   return (
@@ -124,7 +125,12 @@ function Comparison({ item, detail = false }: { item: typeof showcases[number]; 
   )
 }
 
-function Cases({ home = false }: { home?: boolean }) {
+function Cases({ services, home = false }: { services: Service[]; home?: boolean }) {
+  const available = showcases.flatMap(item => {
+    const service = services.find(s => s.id === item.product)
+    return service ? [<Comparison key={item.product} service={service} item={item} />] : []
+  })
+  if (!available.length) return home ? null : <section className="market-empty">暂无制作案例</section>
   return (
     <section className="market-cases">
       <div className="market-heading">
@@ -132,7 +138,7 @@ function Cases({ home = false }: { home?: boolean }) {
         {home && <Link to="/cases">全部案例 <ArrowRight size={16} /></Link>}
       </div>
       <p>拖动滑块，对比素材和排版示例。内容仅供参考。</p>
-      <div className="market-case-grid">{(home ? showcases.slice(0, 2) : showcases).map(item => <Comparison key={item.product} item={item} />)}</div>
+      <div className="market-case-grid">{home ? available.slice(0, 2) : available}</div>
     </section>
   )
 }
@@ -141,7 +147,7 @@ function Unavailable() {
   return <section className="market-empty"><CircleHelp size={30} /><h1>未找到该服务或分类</h1><Link className="market-action" to="/shop">返回全部服务</Link></section>
 }
 
-function ServiceDetail({ item }: { item: Service }) {
+function ServiceDetail({ item, services }: { item: Service; services: Service[] }) {
   const [image, setImage] = useState(item.examples[0])
   const contact = useRef<HTMLDialogElement>(null)
   const preview = useRef<HTMLDialogElement>(null)
@@ -167,13 +173,14 @@ function ServiceDetail({ item }: { item: Service }) {
         <div className="market-brief">
           <h1>{item.name}</h1>
           <p>{item.description}</p>
-          <div className="market-rate"><span>参考价</span><b>¥{item.price.toFixed(2)}</b> / 份</div>
+          <div className="market-rate"><span>参考价</span><b>{price(item)}</b> / 份</div>
           <h2>交付内容</h2>
           <p>{item.delivery}</p>
           <h2>请准备</h2>
           <ul>{item.materials.map(material => <li key={material}><Check size={17} />{material}</li>)}</ul>
           <div className="market-buttons">
-            <button className="market-action" onClick={() => contact.current?.showModal()}><MessageCircle size={18} />咨询制作</button>
+            <Link className="market-action" to={'/create/' + item.id}>填写制作需求 <ArrowRight size={17} /></Link>
+            <button className="market-outline" onClick={() => contact.current?.showModal()}><MessageCircle size={18} />咨询制作</button>
             {item.studio && <Link className="market-outline" to={item.studio}>自己动手做 <ArrowUpRight size={16} /></Link>}
           </div>
           <small>报价和交期由客服确认。{item.studio && '自助工具中的 AI 生图需另备图片 Key。'}</small>
@@ -183,7 +190,7 @@ function ServiceDetail({ item }: { item: Service }) {
         <h2>文案示例 · 微信短版</h2>
         <p>你好，我们是云帆空间设计，专做社区小店的空间改造。从门头到货架，我们会根据店铺面积、客流和预算安排布局。如果你正准备开店，欢迎发张平面图来聊聊。</p>
       </section>}
-      {showcase && <section className="market-single-case"><h2>排版示例</h2><Comparison item={showcase} detail /></section>}
+      {showcase && <section className="market-single-case"><h2>排版示例</h2><Comparison item={showcase} service={item} detail /></section>}
       {related.length > 0 && <section><div className="market-heading"><h2>同类服务</h2></div><div className="market-grid">{related.map(other => <ServiceCard key={other.id} item={other} />)}</div></section>}
       <dialog className="market-dialog" ref={contact} aria-label="咨询制作">
         <div className="market-between"><h2>咨询制作</h2><button aria-label="关闭" onClick={() => contact.current?.close()}><X size={20} /></button></div>
@@ -203,7 +210,9 @@ export function MarketplacePage({ signedIn }: { signedIn: boolean }) {
   const location = useLocation()
   const { id } = useParams()
   const part = location.pathname.split('/')[1].toLowerCase()
-  const service = getService(id)
+  const query = useQuery(catalogue)
+  const services = query.data ?? []
+  const service = services.find(s => s.id === id)
   return (
     <div className="market">
       <header className="market-top">
@@ -211,7 +220,7 @@ export function MarketplacePage({ signedIn }: { signedIn: boolean }) {
           <Link className="market-brand" to="/"><img width="46" height="44" alt="" src="/saturn.svg" />小土星<span>AI 超市</span></Link>
           <nav aria-label="商城导航">
             <NavLink to="/"><Home />首页</NavLink>
-            <NavLink to="/shop" className={({ isActive }) => isActive || part === 'industry' || part === 'product' ? 'active' : ''}><Grid2X2 />全部服务</NavLink>
+            <NavLink to="/shop" className={({ isActive }) => isActive || part === 'industry' || part === 'product' || part === 'create' ? 'active' : ''}><Grid2X2 />全部服务</NavLink>
             <NavLink to="/cases"><Images />制作案例</NavLink>
             <Link to="/developer"><Code2 />开发者服务<ArrowUpRight size={14} /></Link>
           </nav>
@@ -219,11 +228,14 @@ export function MarketplacePage({ signedIn }: { signedIn: boolean }) {
         </div>
       </header>
       <main className="market-wrap">
-        {part === 'product' ? (service ? <ServiceDetail key={service.id} item={service} /> : <Unavailable />)
-          : part === 'cases' ? <Cases /> : <Catalogue home={!part} />}
-        {!part && <>
-          <Cases home />
-          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · AI 超市上线服务目录、行业筛选和制作案例</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
+        {query.isPending ? <section className="market-empty">正在加载服务…</section>
+          : query.isError && !query.data ? <section className="market-empty"><h2>暂时无法加载服务</h2><button className="market-action" onClick={() => query.refetch()}>重新加载</button></section>
+          : part === 'create' ? (service ? <BriefPage key={service.id} service={service} /> : <Unavailable />)
+          : part === 'product' ? (service ? <ServiceDetail key={service.version} item={service} services={services} /> : <Unavailable />)
+          : part === 'cases' ? <Cases services={services} /> : <Catalogue services={services} home={!part} />}
+        {!part && query.data && <>
+          <Cases home services={services} />
+          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · 可在线填写制作需求、上传参考图，提交不扣费</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
         </>}
       </main>
       <PublicFooter marketplace />

@@ -81,6 +81,9 @@ func (s *Server) Router() http.Handler {
 	router.Post("/api/auth/register", s.register)
 	router.Post("/api/auth/login", s.login)
 	router.Get("/api/public/token-stats", s.publicTokenStats)
+	router.Get("/api/public/products", s.publicProducts)
+	router.Get("/api/public/examples/{example}", s.productImage(false))
+	router.Post("/api/public/briefs", s.submitBrief)
 	// Public, same-origin browser entrypoint for the image generation page.
 	// Authentication and billing are still handled by the Relay bearer key.
 	router.Post("/api/public/images/generations", s.gateway.WithCallLogging(s.gateway.ImagesGenerations))
@@ -120,6 +123,18 @@ func (s *Server) Router() http.Handler {
 		})
 		api.Route("/admin", func(admin chi.Router) {
 			admin.Use(s.requireAdmin)
+			admin.Get("/products", s.adminProducts)
+			admin.With(s.requireCSRF).Delete("/products/{product}", s.deleteProduct)
+			admin.With(s.requireCSRF).Post("/examples", s.uploadExample)
+			admin.Get("/examples/{example}", s.productImage(true))
+			admin.With(s.requireCSRF).Post("/products", s.saveProduct)
+			admin.With(s.requireCSRF).Put("/products/{product}", s.saveProduct)
+			admin.With(s.requireCSRF).Post("/products/preview", s.previewProduct)
+			admin.Get("/briefs", s.listBriefs)
+			admin.Get("/briefs/{brief}", s.briefDetail)
+			admin.Get("/briefs/{brief}/photos/{position}", s.briefPhoto)
+			admin.With(s.requireCSRF).Put("/briefs/{brief}", s.updateBrief)
+			admin.With(s.requireCSRF).Delete("/briefs/{brief}", s.updateBrief)
 			admin.Get("/referrals", s.referralOverview)
 			admin.Get("/referrals/{collection}", s.referralList)
 			admin.With(s.requireCSRF).Put("/referrals/settings", s.referralUpdateSettings)

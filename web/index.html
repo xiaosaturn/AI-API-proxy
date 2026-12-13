@@ -6,20 +6,7 @@
     <meta name="theme-color" content="#0b1a39" />
     <meta name="description" content="小土星 AI 超市，为门店和企业制作商品图、营销海报与宣传文案。" />
     <link rel="icon" type="image/svg+xml" href="/saturn.svg" />
-    <script>
-      (() => {
-        try {
-          const saved = window.localStorage.getItem('relay-theme')
-          const theme = saved === 'dark' || saved === 'light'
-            ? saved
-            : window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-          document.documentElement.dataset.theme = theme
-          document.documentElement.style.colorScheme = theme
-        } catch {
-          document.documentElement.dataset.theme = 'light'
-        }
-      })()
-    </script>
+    <script src="/theme-init.js"></script>
     <title>小土星 AI 超市 · 商户与企业服务</title>
   </head>
   <body>

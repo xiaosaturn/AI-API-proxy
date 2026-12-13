@@ -104,6 +104,20 @@ func run() error {
 	gatewayHandler.SetConcurrencyLimits(cfg.GlobalConcurrencyLimit, cfg.PerUserConcurrencyLimit)
 	gatewayHandler.SetImageRequestTimeout(cfg.ImageRequestTimeout)
 	gatewayHandler.SetReservationOutputTokenCap(cfg.ReservationOutputTokenCap)
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			if err := store.PurgeBriefs(stopContext); err != nil && stopContext.Err() == nil {
+				slog.Warn("marketplace brief cleanup failed", "error", err)
+			}
+			select {
+			case <-stopContext.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 	go runChannelHealthProbes(stopContext, store, cipher, cfg)
 	if cfg.COS.Enabled {
 		imagePublisher, err := imagecdn.NewCOSPublisher(cfg.COS)

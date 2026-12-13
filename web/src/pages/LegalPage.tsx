@@ -94,8 +94,12 @@ const documents: Record<LegalDocumentKind, LegalDocument> = {
   },
   privacy: {
     title: '隐私政策',
-    description: '本政策说明 Relay 在提供账号、API 和在线生图服务时如何处理信息。',
+    description: '本政策说明小土星 AI 超市与 Relay 如何处理信息。',
     sections: [
+      {
+        title: '商城制作需求',
+        paragraphs: ['提交的联系方式、需求资料和图片仅用于沟通报价与制作。平台管理员可查阅。系统使用网络地址摘要限制重复提交，需求及附件在满 30 天后的每小时清理任务中删除。可凭需求编号联系我们申请提前删除。'],
+      },
       {
         title: '一、我们处理的信息',
         items: [
@@ -220,7 +224,7 @@ export function LegalPage({ kind }: { kind: LegalDocumentKind }) {
           <span>Relay 协议与政策</span>
           <h1>{document.title}</h1>
           <p>{document.description}</p>
-          <small>生效日期：{effectiveDate}</small>
+          <small>生效日期：{kind === 'privacy' ? '2026 年 12 月 13 日' : effectiveDate}</small>
         </header>
         <div className="legal-layout">
           <article className="legal-document">

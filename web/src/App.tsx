@@ -9,7 +9,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { KeysPage } from './pages/KeysPage'
 import { LandingPage } from './pages/LandingPage'
 import { MarketplacePage } from './pages/MarketplacePage'
-import { getIndustry, getService } from './data/marketplace'
+import { catalogue, getIndustry } from './data/marketplace'
 import { LegalPage } from './pages/LegalPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PricingPage } from './pages/PricingPage'
@@ -18,6 +18,7 @@ import type { User } from './types'
 
 const ImageGeneratorPage = lazy(() => import('./pages/ImageGeneratorPage').then(m => ({ default: m.ImageGeneratorPage })))
 const DocsPage = lazy(() => import('./pages/DocsPage').then(m => ({ default: m.DocsPage })))
+const AdminMarketplacePage = lazy(() => import('./pages/AdminMarketplacePage'))
 const AdminPricesPage = lazy(() => import('./pages/AdminPricesPage').then(m => ({ default: m.AdminPricesPage })))
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then(m => ({ default: m.AdminUsersPage })))
 const AdminImageKeysPage = lazy(() => import('./pages/AdminImageKeysPage').then(m => ({ default: m.AdminImageKeysPage })))
@@ -34,7 +35,7 @@ const ReferralsPage = lazy(() => import('./pages/ReferralsPage').then(m=>({defau
 
 type MeResult = { user: User }
 
-const marketRoutes = ['/', '/shop', '/industry/:id', '/product/:id', '/cases']
+const marketRoutes = ['/', '/shop', '/industry/:id', '/product/:id', '/create/:id', '/cases']
 const pageTitles: Record<string, string> = {
   '/developer': '开发者服务',
   '/generate': '在线生图',
@@ -50,6 +51,8 @@ const pageTitles: Record<string, string> = {
   '/console/usage': '用量明细',
   '/console/pricing': '计费倍率',
   '/console/docs': '接入文档',
+  '/console/admin/products': '商品管理',
+  '/console/admin/briefs': '制作需求',
   '/console/admin/users': '用户与邀请',
   '/console/admin/openai': 'OpenAI 渠道',
   '/console/admin/prices': '模型价格',
@@ -106,10 +109,13 @@ export default function App() {
 
 function PageMetadata() {
   const { pathname } = useLocation()
+  const { data } = useQuery({ ...catalogue, enabled: /^\/(product|create)\//i.test(pathname), staleTime: 15000 })
   useEffect(() => {
     const normalizedPath = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
     const [, section, id] = normalizedPath.toLowerCase().split('/')
-    const marketTitle = section === 'product' ? getService(id)?.name ?? '服务未找到'
+    const service = data?.find(item => item.id === id)
+    const marketTitle = section === 'product' ? service?.name ?? (data ? '服务未找到' : '商品详情')
+      : section === 'create' ? '填写制作需求' + (service ? ' · ' + service.name : '')
       : section === 'industry' ? getIndustry(id) ?? '分类未找到'
       : section === 'shop' ? '全部服务' : section === 'cases' ? '制作案例' : ''
     const market = normalizedPath === '/' || !!marketTitle
@@ -118,9 +124,9 @@ function PageMetadata() {
       : `${normalizedPath.startsWith('/console/admin/organizations/') ? '公司详情' : normalizedPath.startsWith('/console/organization') ? '公司工作台' : pageTitles[normalizedPath] ?? '页面未找到'} · Relay`
     document.querySelector('link[rel="icon"]')?.setAttribute('href', market ? '/saturn.svg' : '/favicon.svg')
     document.querySelector('meta[name="description"]')?.setAttribute('content', market
-      ? (section === 'product' && getService(id)?.description) || '小土星 AI 超市，为门店与企业提供餐饮美图、电商主图、促销海报与图文服务。'
+      ? (section === 'product' && service?.description) || '小土星 AI 超市，为门店与企业提供餐饮美图、电商主图、促销海报与图文服务。'
       : 'Relay API 接入与管理控制台')
-  }, [pathname])
+  }, [pathname, data])
   return null
 }
 
@@ -157,6 +163,8 @@ function ConsoleRoutes({ user, onLogout }: { user: User; onLogout: () => void })
         <Route path="referrals" element={user.role==='user'&&!user.organization?<Suspense fallback={<AuthLoading/>}><ReferralsPage/></Suspense>:<Navigate to="/console" replace/>}/>
         <Route path="admin/referrals" element={user.role==='admin'?<Suspense fallback={<AuthLoading/>}><ReferralsPage admin/></Suspense>:<Navigate to="/console" replace/>}/>
         <Route path="docs" element={<DocsPage />} />
+        <Route path="admin/products" element={user.role === 'admin' ? <AdminMarketplacePage /> : <Navigate to="/console" replace />} />
+        <Route path="admin/briefs" element={user.role === 'admin' ? <AdminMarketplacePage briefs /> : <Navigate to="/console" replace />} />
         <Route path="admin/users" element={user.role === 'admin' ? <AdminUsersPage /> : <Navigate to="/console" replace />} />
         <Route path="admin/openai" element={user.role === 'admin' ? <AdminOpenAIPage /> : <Navigate to="/console" replace />} />
         <Route path="admin/prices" element={user.role === 'admin' ? <AdminPricesPage /> : <Navigate to="/console" replace />} />
