@@ -93,6 +93,10 @@ func (s *Server) previewProduct(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_product", err.Error())
 		return
 	}
+	if err := input.Product.Production.Validate(); err != nil {
+		writeError(w, 400, "invalid_product", err.Error())
+		return
+	}
 	prompt, err := input.Product.Render(input.Answers, input.Photos)
 	if err != nil {
 		writeError(w, 400, "invalid_product", err.Error())
@@ -201,6 +205,10 @@ func readBrief(r *http.Request) (postgres.BriefInput, []postgres.BriefPhoto, err
 }
 
 func (s *Server) submitBrief(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.MarketDailyLimit == 0 {
+		writeError(w, 503, "marketplace_paused", "自动制作已暂停，请稍后再试或联系商家")
+		return
+	}
 	source := security.Digest(s.cfg.KeyHashSecret, "marketplace:"+s.clientIP(r))
 	if s.limiter != nil {
 		ok, _, err := s.limiter.AllowRPM(r.Context(), "marketplace:"+source, 10)
@@ -222,6 +230,19 @@ func (s *Server) submitBrief(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "invalid_brief", err.Error())
 		return
 	}
+	if !briefUUID.MatchString(b.Pickup) || b.Pickup == b.SubmissionID {
+		writeError(w, 409, "refresh_required", "请刷新页面后提交，以获取专属取件链接")
+		return
+	}
+	b.PickupDigest = security.Digest(s.cfg.KeyHashSecret, "pickup:"+b.Pickup)
+	if r.URL.Path == "/api/briefs" {
+		u := currentUser(r)
+		if u.Status != "active" {
+			writeError(w, 403, "disabled", "该账号已停用")
+			return
+		}
+		b.OwnerID = u.ID
+	}
 	id, err := s.store.SubmitBrief(r.Context(), b, photos, source)
 	if err != nil {
 		marketError(w, err)
@@ -240,7 +261,7 @@ func (s *Server) listBriefs(w http.ResponseWriter, r *http.Request) {
 		marketError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"items": items[:min(len(items), 20)], "more": len(items) > 20})
+	writeJSON(w, 200, map[string]any{"items": items[:min(len(items), 20)], "more": len(items) > 20, "dailyLimit": s.cfg.MarketDailyLimit})
 }
 
 func (s *Server) briefDetail(w http.ResponseWriter, r *http.Request) {

@@ -35,7 +35,7 @@ const ReferralsPage = lazy(() => import('./pages/ReferralsPage').then(m=>({defau
 
 type MeResult = { user: User }
 
-const marketRoutes = ['/', '/shop', '/industry/:id', '/product/:id', '/create/:id', '/cases']
+const marketRoutes = ['/', '/shop', '/industry/:id', '/product/:id', '/create/:id', '/orders', '/orders/:id', '/cases']
 const pageTitles: Record<string, string> = {
   '/developer': '开发者服务',
   '/generate': '在线生图',
@@ -90,7 +90,7 @@ export default function App() {
       <PageMetadata />
       <ScrollToTop />
       <Routes>
-        {marketRoutes.map(path => <Route key={path} path={path} element={<MarketplacePage signedIn={!!user} />} />)}
+        {marketRoutes.map(path => <Route key={path} path={path} element={me.isPending && (path.startsWith('/create') || path.startsWith('/orders')) ? <AuthLoading /> : <MarketplacePage signedIn={!!user} />} />)}
         <Route path="/developer" element={<LandingPage user={user} />} />
         <Route path="/generate" element={<Suspense fallback={<AuthLoading />}><ImageGeneratorPage /></Suspense>} />
         <Route path="/commerce-studio" element={<Suspense fallback={<AuthLoading />}><CommerceStudioPage /></Suspense>} />
@@ -115,6 +115,7 @@ function PageMetadata() {
     const [, section, id] = normalizedPath.toLowerCase().split('/')
     const service = data?.find(item => item.id === id)
     const marketTitle = section === 'product' ? service?.name ?? (data ? '服务未找到' : '商品详情')
+      : section === 'orders' ? (id ? '订单与取件' : '我的订单')
       : section === 'create' ? '填写制作需求' + (service ? ' · ' + service.name : '')
       : section === 'industry' ? getIndustry(id) ?? '分类未找到'
       : section === 'shop' ? '全部服务' : section === 'cases' ? '制作案例' : ''

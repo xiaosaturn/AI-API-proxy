@@ -62,3 +62,5 @@
 
 .mp-gallery input[type=file] { padding:10px; }
 .mp-edit .panel { margin-bottom:0; }
+.mp-shot { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,175px) auto; align-items:end; gap:10px; }
+@media(max-width:690px) { .mp-shot { grid-template-columns:1fr auto; } .mp-shot label:first-child { grid-column:1/-1; } }

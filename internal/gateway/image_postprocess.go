@@ -207,6 +207,10 @@ func publishedImageFormat(format string) (contentType, extension string, ok bool
 }
 
 func imageItemBytes(ctx context.Context, client *http.Client, item map[string]json.RawMessage) ([]byte, error) {
+	return imageItemBytesLimited(ctx, client, item, maxSourceImageBytes)
+}
+
+func imageItemBytesLimited(ctx context.Context, client *http.Client, item map[string]json.RawMessage, limit int) ([]byte, error) {
 	var encoded string
 	for _, field := range []string{"b64_json", "base64", "image_base64", "data"} {
 		raw := item[field]
@@ -231,8 +235,8 @@ func imageItemBytes(ctx context.Context, client *http.Client, item map[string]js
 		}
 	}
 	if encoded != "" {
-		if base64.StdEncoding.DecodedLen(len(encoded)) > maxSourceImageBytes {
-			return nil, errors.New("上游图片超过 48 MiB 限制")
+		if base64.StdEncoding.DecodedLen(len(encoded)) > limit {
+			return nil, fmt.Errorf("上游图片超过 %d MiB 限制", limit>>20)
 		}
 		decoded, err := base64.StdEncoding.DecodeString(encoded)
 		if err != nil || len(decoded) == 0 {
@@ -265,8 +269,8 @@ func imageItemBytes(ctx context.Context, client *http.Client, item map[string]js
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, fmt.Errorf("上游图片下载返回 HTTP %d", response.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxSourceImageBytes+1))
-	if err != nil || len(data) == 0 || len(data) > maxSourceImageBytes {
+	data, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
+	if err != nil || len(data) == 0 || len(data) > limit {
 		return nil, errors.New("上游图片下载内容无效或过大")
 	}
 	return data, nil

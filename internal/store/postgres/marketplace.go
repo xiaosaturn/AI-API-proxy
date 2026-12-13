@@ -14,11 +14,11 @@ import (
 var ErrMarketConflict = errors.New("marketplace product has changed")
 var ErrBriefLimit = errors.New("brief limit reached")
 
-const productColumns = `listing || jsonb_build_object('id',id,'version',version),template,published,priority`
+const productColumns = `listing || jsonb_build_object('id',id,'version',version),template,published,priority,production`
 
 func scanProduct(row pgx.Row) (marketplace.Product, error) {
 	var p marketplace.Product
-	err := row.Scan(&p.Listing, &p.Template, &p.Published, &p.Priority)
+	err := row.Scan(&p.Listing, &p.Template, &p.Published, &p.Priority, &p.Production)
 	return p, err
 }
 
@@ -31,6 +31,12 @@ func (s *Store) Products(ctx context.Context, admin bool) ([]marketplace.Product
 }
 
 func (s *Store) SaveProduct(ctx context.Context, actor string, p marketplace.Product) (int64, error) {
+	if p.Production.Images == nil {
+		p.Production.Images = []marketplace.Shot{}
+	}
+	if err := p.Production.Validate(); err != nil {
+		return 0, BriefValidationError{err}
+	}
 	if err := p.Validate(); err != nil {
 		return 0, err
 	}
@@ -54,12 +60,12 @@ func (s *Store) SaveProduct(ctx context.Context, actor string, p marketplace.Pro
 	var version int64
 	action := "product.create"
 	if p.Version == 0 {
-		err = tx.QueryRow(ctx, `INSERT INTO marketplace_products(id,listing,template,published,priority)
-   VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING version`, p.ID, p.Listing, p.Template, p.Published, p.Priority).Scan(&version)
+		err = tx.QueryRow(ctx, `INSERT INTO marketplace_products(id,listing,template,published,priority,production)
+   VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING version`, p.ID, p.Listing, p.Template, p.Published, p.Priority, p.Production).Scan(&version)
 	} else {
 		action = "product.update"
-		err = tx.QueryRow(ctx, `UPDATE marketplace_products SET listing=$2,template=$3,published=$4,priority=$5,version=nextval('marketplace_version')
-   WHERE id=$1 AND version=$6 RETURNING version`, p.ID, p.Listing, p.Template, p.Published, p.Priority, p.Version).Scan(&version)
+		err = tx.QueryRow(ctx, `UPDATE marketplace_products SET listing=$2,template=$3,published=$4,priority=$5,production=$7,version=nextval('marketplace_version')
+   WHERE id=$1 AND version=$6 RETURNING version`, p.ID, p.Listing, p.Template, p.Published, p.Priority, p.Version, p.Production).Scan(&version)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrMarketConflict
@@ -75,6 +81,9 @@ func (s *Store) SaveProduct(ctx context.Context, actor string, p marketplace.Pro
 }
 
 type BriefInput struct {
+	Pickup       string            `json:"pickup"`
+	PickupDigest string            `json:"-"`
+	OwnerID      string            `json:"-"`
 	ProductID    string            `json:"productId"`
 	Version      int64             `json:"version"`
 	SubmissionID string            `json:"submissionId"`
@@ -88,10 +97,11 @@ type BriefPhoto struct {
 }
 
 type BriefSummary struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Handled   bool      `json:"handled"`
-	CreatedAt time.Time `json:"createdAt"`
+	OrderStatus string    `json:"orderStatus"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Handled     bool      `json:"handled"`
+	CreatedAt   time.Time `json:"createdAt"`
 }
 
 type Brief struct {
@@ -117,8 +127,15 @@ func (s *Store) SubmitBrief(ctx context.Context, input BriefInput, photos []Brie
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(60433176)`); err != nil {
 		return "", err
 	}
+	if input.PickupDigest == "" {
+		return "", ErrMarketConflict
+	}
 	var id string
-	err = tx.QueryRow(ctx, `SELECT id FROM marketplace_briefs WHERE submission_id=$1`, input.SubmissionID).Scan(&id)
+	var same bool
+	err = tx.QueryRow(ctx, `SELECT b.id,coalesce(o.pickup_digest=$2,false) FROM marketplace_briefs b LEFT JOIN marketplace_orders o USING(id) WHERE submission_id=$1`, input.SubmissionID, input.PickupDigest).Scan(&id, &same)
+	if err == nil && !same {
+		return "", ErrMarketConflict
+	}
 	if err == nil {
 		return id, nil
 	}
@@ -159,17 +176,25 @@ func (s *Store) SubmitBrief(ctx context.Context, input BriefInput, photos []Brie
 			return "", err
 		}
 	}
+	if err = p.Production.Validate(); err != nil {
+		return "", BriefValidationError{err}
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO marketplace_orders(id,owner_id,pickup_digest,plan,total)
+ VALUES($1,NULLIF($2,'')::uuid,$3,$4,$5)`, id, input.OwnerID, input.PickupDigest, p.Production, p.Production.Count())
+	if err != nil {
+		return "", err
+	}
 	return id, tx.Commit(ctx)
 }
 
 func (s *Store) Briefs(ctx context.Context, page int) ([]BriefSummary, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id,listing->>'name',handled,created_at FROM marketplace_briefs ORDER BY created_at DESC,id LIMIT 21 OFFSET $1`, (page-1)*20)
+	rows, err := s.pool.Query(ctx, `SELECT b.id,listing->>'name',handled,b.created_at,coalesce(o.status,'') FROM marketplace_briefs b LEFT JOIN marketplace_orders o USING(id) ORDER BY b.created_at DESC,b.id LIMIT 21 OFFSET $1`, (page-1)*20)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BriefSummary, error) {
 		var b BriefSummary
-		err := row.Scan(&b.ID, &b.Name, &b.Handled, &b.CreatedAt)
+		err := row.Scan(&b.ID, &b.Name, &b.Handled, &b.CreatedAt, &b.OrderStatus)
 		return b, err
 	})
 }
@@ -189,7 +214,7 @@ func (s *Store) BriefImage(ctx context.Context, id string, index int) (BriefPhot
 }
 
 func (s *Store) UpdateBrief(ctx context.Context, id string, handled *bool) error {
-	query := `DELETE FROM marketplace_briefs WHERE id=$1`
+	query := `DELETE FROM marketplace_briefs WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM marketplace_orders WHERE id=$1 AND status IN ('queued','making'))`
 	args := []any{id}
 	if handled != nil {
 		query = `UPDATE marketplace_briefs SET handled=$2 WHERE id=$1`

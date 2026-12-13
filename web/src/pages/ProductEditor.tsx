@@ -5,6 +5,7 @@ import { apiFetch } from '../api/client'
 import { ErrorNotice } from '../components/Feedback'
 import { exampleURL, industries, type Field, type Product } from '../data/marketplace'
 import examples from '../data/imageExamples.json'
+import type { Plan } from '../data/orders'
 import { BriefFields } from './BriefPage'
 
 const types = { text: '单行文本', textarea: '多行文本', select: '下拉单选', date: '日期', number: '数字', images: '上传图片' }
@@ -38,6 +39,32 @@ function Gallery({ selected, change, setUploading }: { selected: string[]; chang
       </button>)}{!choices.length && '没有匹配的图片'}</div>
     </details>
   </div>
+}
+
+function ProductionEditor({ plan, change }: { plan: Plan; change: (next: Plan) => void }) {
+  const set = (patch: Partial<Plan>) => change({ ...plan, ...patch })
+  const edit = (i: number, patch: Partial<Plan['images'][number]>) =>
+    set({ images: plan.images.map((shot, index) => index === i ? { ...shot, ...patch } : shot) })
+  return <section className="panel mp-block">
+    <h2>AI 制作与交付</h2>
+    <small>请填写已启用渠道支持的模型。文案合并为一份文件，每张图片独立制作。请核对上方交付说明和右侧模板。</small>
+    <label>文案模型 · 留空则不交付文案<input value={plan.textModel} placeholder="如 gpt-5.6-sol" onChange={e => set({ textModel: e.target.value.trim() })} /></label>
+    {!!plan.images.length && <div className="mp-pair">
+      <label>图片模型<input value={plan.imageModel} onChange={e => set({ imageModel: e.target.value })} /></label>
+      <label>图片质量<select value={plan.quality} onChange={e => set({ quality: e.target.value })}>
+        <option value="low">低</option><option value="medium">中</option><option value="high">高</option>
+      </select></label>
+    </div>}
+    {plan.images.map((shot, i) => <div className="mp-shot" key={i}>
+      <label>第 {i + 1} 张制作说明<input maxLength={120} value={shot.label} onChange={e => edit(i, { label: e.target.value })} /></label>
+      <label>尺寸<select value={shot.size} onChange={e => edit(i, { size: e.target.value })}>
+        <option value="1024x1024">方图 1024×1024</option><option value="1536x1024">横图 1536×1024</option><option value="1024x1536">竖图 1024×1536</option>
+      </select></label>
+      <button className="button secondary" title="移除此图" onClick={() => set({ images: plan.images.filter((_, n) => i !== n) })}><Trash2 size={16} /></button>
+    </div>)}
+    <button className="button secondary" disabled={plan.images.length >= 5} onClick={() => set({ images: [...plan.images, { label: '', size: '1024x1024' }] })}><Plus size={16} />添加交付图片 · {plan.images.length} / 5</button>
+    <small>每单预计调用 {Number(!!plan.textModel) + plan.images.length} 次，由平台承担费用。有参考图时调用图片编辑，无参考图时调用图片生成。</small>
+  </section>
 }
 
 function FieldBuilder({ fields, change }: { fields: Field[]; change: (fields: Field[]) => void }) {
@@ -144,6 +171,7 @@ export function ProductEditor({ initial, products, onSave, close, saving, error 
           <label>搜索关键词 · 空格分隔<input value={p.keywords} maxLength={300} onChange={e => set({ keywords: e.target.value })} /></label>
           <Gallery setUploading={setUploading} selected={p.examples} change={examples => set({ examples })} />
         </section>
+        <ProductionEditor plan={p.production} change={production => set({ production })} />
         <FieldBuilder fields={p.fields} change={fields => set({ fields })} />
       </div>
       <section className="panel mp-block mp-template">

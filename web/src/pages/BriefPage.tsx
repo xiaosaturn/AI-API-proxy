@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
-import { CheckCircle2, ChevronRight, ImagePlus, X } from 'lucide-react'
+import { ChevronRight, ImagePlus, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { APIError, apiFetch } from '../api/client'
 import { exampleURL, price, type Field, type Service } from '../data/marketplace'
-import { contactEmail } from '../components/PublicFooter'
+import { rememberOrder } from '../data/orders'
 import './brief.css'
 
 function Thumbnail({ file }: { file: File }) {
@@ -60,9 +60,11 @@ export function BriefFields({ fields, files, onFiles }: { fields: Field[]; files
   })}</div>
 }
 
-export function BriefPage({ service }: { service: Service }) {
+export function BriefPage({ service, signedIn }: { service: Service; signedIn: boolean }) {
   // Pin the schema while editing. A stale version will be rejected at submission.
   const [item] = useState(service)
+  const navigate = useNavigate()
+  const [pickup] = useState(() => crypto.randomUUID())
   const [submissionId] = useState(() => crypto.randomUUID())
   const [files, setFiles] = useState<File[]>([])
   const submit = useMutation({
@@ -74,23 +76,19 @@ export function BriefPage({ service }: { service: Service }) {
         } else answers[field.key] = String(form.get('field_' + field.key) ?? '').trim()
       }
       const body = new FormData()
-      body.append('payload', JSON.stringify({ productId: item.id, version: item.version, submissionId, contact: form.get('contact'), answers }))
+      body.append('payload', JSON.stringify({ productId: item.id, version: item.version, submissionId, pickup, contact: form.get('contact'), answers }))
       files.forEach(file => body.append('images', file))
-      return apiFetch<{ id: string }>('/api/public/briefs', { method: 'POST', body })
+      return apiFetch<{ id: string }>(signedIn ? '/api/briefs' : '/api/public/briefs', { method: 'POST', body })
     },
-    onSuccess: () => { setFiles([]); window.scrollTo(0, 0) },
+    onSuccess: ({ id }) => {
+      if (!signedIn) rememberOrder({ id, name: item.name, createdAt: new Date().toISOString(), code: pickup })
+      navigate('/orders/' + id + (signedIn ? '' : '#' + pickup), { replace: true })
+    },
   })
   function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!submit.isPending) submit.mutate(new FormData(e.currentTarget))
   }
-  if (submit.data) return <section className="brief-receipt">
-    <CheckCircle2 size={46} />
-    <h1>制作需求已收到</h1><p>我们会通过你留下的联系方式确认「{item.name}」的报价和交付时间。本次未扣费。</p>
-    <strong>需求编号</strong><code>{submit.data.id}</code>
-    <a href={'mailto:' + contactEmail + '?subject=' + encodeURIComponent('跟进制作需求 ' + submit.data.id)}>邮件跟进</a>
-    <Link className="market-action" to="/shop">继续浏览服务</Link>
-  </section>
   return <>
     <nav className="market-crumbs"><Link to="/shop">全部服务</Link><ChevronRight size={14} /><Link to={'/product/' + item.id}>{item.name}</Link><ChevronRight size={14} />填写需求</nav>
     <div className="brief-layout">
@@ -102,13 +100,13 @@ export function BriefPage({ service }: { service: Service }) {
         <ul>{item.materials.map(text => <li key={text}>{text}</li>)}</ul>
       </aside>
       <form onSubmit={send}>
-        <h1>填写制作需求</h1><p>带 * 的项目必填。提交后由商家联系你确认报价和交期。</p>
+        <h1>填写制作需求</h1><p>带 * 的项目必填。提交后自动创建订单并开始排队，完成后可在线取件。</p>
         <fieldset disabled={submit.isPending}>
           <BriefFields fields={item.fields} files={files} onFiles={setFiles} />
           <label>联系方式 *<input name="contact" placeholder="微信号、手机号或邮箱，仅供商家联系" required minLength={4} maxLength={120} /></label>
-          <small>请仅提交有权使用的资料。需求和图片仅供平台管理员查看，保存 30 天后定期清理。<Link to="/privacy" target="_blank">隐私政策</Link></small>
+          <small>请仅提交有权使用的资料。提交即同意将制作内容和参考图发送至 AI 服务商处理。联系信息单独保存，订单、素材和成品保留 30 天。<Link to="/privacy" target="_blank">隐私政策</Link></small>
           {submit.error && <div role="alert">{submit.error.message} {submit.error instanceof APIError && submit.error.status === 409 && <button type="button" onClick={() => location.reload()}>重新加载商品</button>}</div>}
-          <div><button className="market-action" disabled={submit.isPending}>{submit.isPending ? '正在提交…' : '提交制作需求'}</button><small>无需登录，提交不扣费</small></div>
+          <div><button className="market-action" disabled={submit.isPending}>{submit.isPending ? '正在提交…' : '提交并开始制作'}</button><small>{signedIn ? '订单保存至当前账号' : '请保存游客取件链接'} · 本次不扣费</small></div>
         </fieldset>
       </form>
     </div>

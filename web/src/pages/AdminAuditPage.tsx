@@ -10,7 +10,7 @@ import type { AuditLog, CursorPagination, User } from '../types'
 
 const actionLabels: Record<string, string> = { 'wallet.adjust': '调整用户额度', 'user.note_update': '更新用户备注', 'user.password_reset': '重置用户密码', 'user.disable': '禁用用户', 'user.enable': '启用用户', 'invitation.create': '创建邀请码', 'api_key.create': '创建 API 密钥', 'api_key.reveal': '查看完整 API 密钥', 'api_key.revoke': '吊销 API 密钥', 'openai_channel.create': '新增 OpenAI 渠道', 'openai_channel.update': '更新 OpenAI 渠道', 'openai_channel.check': '检测 OpenAI 渠道', 'openai_channel.delete': '删除 OpenAI 渠道', 'model_price.create': '新增模型价格', 'model_price.revise': '修改模型价格', 'user_price_override.create': '设置用户专属倍率', 'user_price_override.delete': '停用用户专属倍率', 'image_key.create': '创建图片售卖 Key', 'image_key.revoke': '吊销图片售卖 Key', 'image_key.resolve': '核对图片售卖 Key', 'public_stats.adjustment_update': '更新首页展示增量' }
 
-Object.assign(actionLabels, { 'product.delete': '删除下架商品', 'product.create': '新增商品', 'product.update': '修改商品', 'brief.update': '更新需求状态', 'brief.delete': '删除制作需求', 'request.reconcile.refund': '请求核对退款', 'request.reconcile.settle': '请求核对结算', 'request.reconcile.note': '请求核对备注' })
+Object.assign(actionLabels, { 'product.delete': '删除下架商品', 'product.create': '新增商品', 'product.update': '修改商品', 'brief.retry': '继续制作订单', 'brief.update': '更新需求状态', 'brief.delete': '删除制作需求', 'request.reconcile.refund': '请求核对退款', 'request.reconcile.settle': '请求核对结算', 'request.reconcile.note': '请求核对备注' })
 
 const targetTypeLabels: Record<string, string> = { product: '商品', brief: '制作需求', user: '用户', invitation: '邀请码', api_key: 'API 密钥', openai_channel: 'OpenAI 渠道', model_price: '模型价格', user_price_override: '用户专属倍率', public_stats: '首页展示统计', request: 'API 请求' }
 

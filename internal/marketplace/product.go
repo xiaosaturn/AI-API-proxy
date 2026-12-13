@@ -38,6 +38,7 @@ type Listing struct {
 }
 
 type Product struct {
+	Production Plan `json:"production"`
 	Listing
 	Template  string `json:"template"`
 	Published bool   `json:"published"`

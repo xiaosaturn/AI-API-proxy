@@ -35,6 +35,7 @@ type Config struct {
 	ImageRequestTimeout         time.Duration
 	MaxRequestBodyBytes         int64
 	ReservationOutputTokenCap   int64
+	MarketDailyLimit            int
 	GlobalConcurrencyLimit      int
 	PerUserConcurrencyLimit     int
 	COS                         COSConfig
@@ -112,6 +113,10 @@ func Load() (Config, error) {
 	cfg.ReservationOutputTokenCap, err = parseReservationOutputTokenCap(env("RESERVATION_OUTPUT_TOKEN_CAP", "16384"))
 	if err != nil {
 		return Config{}, err
+	}
+	cfg.MarketDailyLimit, err = strconv.Atoi(env("MARKETPLACE_AI_DAILY_LIMIT", "30"))
+	if err != nil || cfg.MarketDailyLimit < 0 || cfg.MarketDailyLimit > 10000 {
+		return Config{}, errors.New("MARKETPLACE_AI_DAILY_LIMIT must be 0–10000")
 	}
 	cfg.GlobalConcurrencyLimit, err = parsePositiveInt(env("GLOBAL_CONCURRENCY_LIMIT", "60"), "GLOBAL_CONCURRENCY_LIMIT")
 	if err != nil {

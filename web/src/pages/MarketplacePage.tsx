@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { OrdersPage } from './OrdersPage'
 import { BriefPage } from './BriefPage'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight, ArrowUpRight, BriefcaseBusiness, Check, ChevronRight, CircleHelp, Grid2X2,
-  Code2, Home, Images, Mail, MessageCircle, Search, ShoppingBag, Sparkles, Store,
+  Code2, ClipboardList, Home, Images, Mail, MessageCircle, Search, ShoppingBag, Sparkles, Store,
   Utensils, X, ZoomIn,
 } from 'lucide-react'
 import { ThemeToggle } from '../components/ThemeProvider'
@@ -183,7 +184,7 @@ function ServiceDetail({ item, services }: { item: Service; services: Service[] 
             <button className="market-outline" onClick={() => contact.current?.showModal()}><MessageCircle size={18} />咨询制作</button>
             {item.studio && <Link className="market-outline" to={item.studio}>自己动手做 <ArrowUpRight size={16} /></Link>}
           </div>
-          <small>报价和交期由客服确认。{item.studio && '自助工具中的 AI 生图需另备图片 Key。'}</small>
+          <small>提交后由 AI 制作，完成后在线取件。{item.studio && '自助工具中的 AI 生图需另备图片 Key。'}</small>
         </div>
       </article>
       {item.id === 'company-profile' && <section className="market-copy">
@@ -210,7 +211,7 @@ export function MarketplacePage({ signedIn }: { signedIn: boolean }) {
   const location = useLocation()
   const { id } = useParams()
   const part = location.pathname.split('/')[1].toLowerCase()
-  const query = useQuery(catalogue)
+  const query = useQuery({ ...catalogue, enabled: part !== 'orders' })
   const services = query.data ?? []
   const service = services.find(s => s.id === id)
   return (
@@ -222,20 +223,21 @@ export function MarketplacePage({ signedIn }: { signedIn: boolean }) {
             <NavLink to="/"><Home />首页</NavLink>
             <NavLink to="/shop" className={({ isActive }) => isActive || part === 'industry' || part === 'product' || part === 'create' ? 'active' : ''}><Grid2X2 />全部服务</NavLink>
             <NavLink to="/cases"><Images />制作案例</NavLink>
+            <NavLink to="/orders"><ClipboardList />我的订单</NavLink>
             <Link to="/developer"><Code2 />开发者服务<ArrowUpRight size={14} /></Link>
           </nav>
           <div className="market-account"><ThemeToggle compact /><Link className="market-action" to={signedIn ? '/console' : '/login'}>{signedIn ? '进入控制台' : '控制台登录'}<ArrowRight size={16} /></Link></div>
         </div>
       </header>
       <main className="market-wrap">
-        {query.isPending ? <section className="market-empty">正在加载服务…</section>
+        {part === 'orders' ? <OrdersPage signedIn={signedIn} /> : query.isPending ? <section className="market-empty">正在加载服务…</section>
           : query.isError && !query.data ? <section className="market-empty"><h2>暂时无法加载服务</h2><button className="market-action" onClick={() => query.refetch()}>重新加载</button></section>
-          : part === 'create' ? (service ? <BriefPage key={service.id} service={service} /> : <Unavailable />)
+          : part === 'create' ? (service ? <BriefPage signedIn={signedIn} key={service.id} service={service} /> : <Unavailable />)
           : part === 'product' ? (service ? <ServiceDetail key={service.version} item={service} services={services} /> : <Unavailable />)
           : part === 'cases' ? <Cases services={services} /> : <Catalogue services={services} home={!part} />}
         {!part && query.data && <>
           <Cases home services={services} />
-          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · 可在线填写制作需求、上传参考图，提交不扣费</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
+          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · 提交需求自动建单，支持在线查看进度和下载成品</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
         </>}
       </main>
       <PublicFooter marketplace />

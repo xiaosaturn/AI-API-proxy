@@ -34,6 +34,7 @@ type ShellProps = {
 
 const userItems = [
   { to: '/console', label: '控制台概览', icon: Gauge },
+  { to: '/orders', label: '我的订单', icon: ClipboardList },
   { to: '/console/keys', label: 'API 密钥', icon: KeyRound },
   { to: '/console/usage', label: '用量明细', icon: Activity },
   { to: '/console/pricing', label: '计费倍率', icon: BadgePercent },
@@ -43,7 +44,7 @@ const userItems = [
 
 const adminItems = [
   { to: '/console/admin/products', label: '商品管理', icon: Store },
-  { to: '/console/admin/briefs', label: '制作需求', icon: ClipboardList },
+  { to: '/console/admin/briefs', label: '订单与需求', icon: ClipboardList },
   { to: '/console/admin/organizations', label: '公司管理', icon: Building2 },
   { to: '/console/admin/users', label: '用户与邀请', icon: UsersRound },
   { to: '/console/admin/referrals', label: '邀请与充值', icon: CircleDollarSign },

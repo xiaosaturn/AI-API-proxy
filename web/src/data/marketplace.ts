@@ -1,3 +1,4 @@
+import type { Plan } from './orders'
 import { apiFetch } from '../api/client'
 
 export const industries = {
@@ -33,7 +34,7 @@ export type Field = {
   options?: string[]
   limit?: number
 }
-export type Product = Service & { priority: number; published: boolean; template: string }
+export type Product = Service & { priority: number; published: boolean; template: string; production: Plan }
 
 export const catalogue = {
   queryKey: ['marketplace'],

@@ -6,6 +6,8 @@ import { apiFetch } from '../api/client'
 import { ErrorNotice, Loading } from '../components/Feedback'
 import { catalogue, exampleURL, industries, matchesService, price, type Product, type Service } from '../data/marketplace'
 import { formatDateTime } from '../lib/format'
+import { stages, type Stage } from '../data/orders'
+import { OrderPanel } from './OrdersPage'
 import { ProductEditor } from './ProductEditor'
 import './adminMarketplace.css'
 
@@ -13,6 +15,7 @@ const fresh: Product = {
   id: '', name: '', industry: 'store', published: false, version: 0, priority: 150, priceFen: 990,
   description: '', delivery: '', materials: [], keywords: '', examples: [],
   fields: [{ key: 'request', label: '制作要求', type: 'textarea', required: true }],
+  production: { textModel: 'gpt-5.6-sol', imageModel: 'gpt-image-2', quality: 'medium', images: [] },
   template: '制作任务：{{product_name}}\n交付内容：{{delivery}}\n客户要求：{{request}}',
 }
 const productsKey = ['admin-products']
@@ -89,10 +92,10 @@ function Products() {
   </>
 }
 
-type Summary = { id: string; name: string; createdAt: string; handled: boolean }
-type Detail = Omit<Summary, 'name'> & { listing: Service; prompt: string; photos: number; answers: Record<string,string>; contact: string }
+type Summary = { orderStatus: Stage | ''; id: string; name: string; createdAt: string; handled: boolean }
+type Detail = Omit<Summary, 'name' | 'orderStatus'> & { listing: Service; prompt: string; photos: number; answers: Record<string,string>; contact: string }
 
-function BriefDetail({ id, close }: { id: string; close: () => void }) {
+function BriefDetail({ id, hasOrder, close }: { id: string; hasOrder: boolean; close: () => void }) {
   const client = useQueryClient()
   const [message, setMessage] = useState('')
   const path = '/api/admin/briefs/' + id
@@ -102,10 +105,14 @@ function BriefDetail({ id, close }: { id: string; close: () => void }) {
     onSuccess: () => { close(); void client.invalidateQueries({ queryKey: briefsKey }) },
   })
   const b = detail.data
+  const remove = <button className="button danger" disabled={update.isPending} onClick={() => {
+    if (confirm('将永久删除需求、订单、原图与交付结果，用户将无法取件。确定删除？')) update.mutate(undefined)
+  }}>删除全部资料</button>
   if (!b) return <><button className="button secondary" onClick={close}>返回需求列表</button>{detail.error ? <ErrorNotice message={detail.error.message} /> : <Loading />}</>
   return <section className="panel mp-block">
     <div className="mp-row"><h2>{b.listing.name}</h2><button className="button secondary" onClick={close}>返回需求列表</button></div>
     <small>{formatDateTime(b.createdAt)} · 提交时参考价 {price(b.listing)} · 商品版本 {b.listing.version} · {b.id}</small>
+    {hasOrder && <OrderPanel id={id} admin remove={remove} />}
     <strong>联系商户 · {b.contact}</strong>
     <p>交付内容 · {b.listing.delivery}</p>
     <dl>{b.listing.fields.map(f => <div key={f.key}><dt>{f.label}</dt>
@@ -119,19 +126,19 @@ function BriefDetail({ id, close }: { id: string; close: () => void }) {
     {update.error && <ErrorNotice message={update.error.message} />}
     <div className="mp-row">
       <button className="button primary" disabled={update.isPending} onClick={() => update.mutate(!b.handled)}>{b.handled ? '重新跟进' : '标记已处理'}</button>
-      <button className="button danger" disabled={update.isPending} onClick={() => { if (confirm('永久删除此需求及图片？此操作无法撤销。')) update.mutate(undefined) }}>删除需求及素材</button>
+      {!hasOrder && remove}
     </div>
   </section>
 }
 
 function Briefs() {
   const [page, setPage] = useState(1)
-  const [id, choose] = useState('')
-  const list = useQuery({ queryKey: [...briefsKey, page], queryFn: () => apiFetch<{ items: Summary[]; more: boolean }>('/api/admin/briefs?page=' + page), staleTime: 0 })
-  if (id) return <BriefDetail id={id} close={() => choose('')} />
+  const [selected, choose] = useState<Summary>()
+  const list = useQuery({ queryKey: [...briefsKey, page], queryFn: () => apiFetch<{ items: Summary[]; more: boolean; dailyLimit: number }>('/api/admin/briefs?page=' + page), staleTime: 0, refetchInterval: selected ? false : 12000 })
+  if (selected) return <BriefDetail id={selected.id} hasOrder={!!selected.orderStatus} close={() => { choose(undefined); void list.refetch() }} />
   return <>
     <header className="page-heading action-heading">
-      <div><span className="eyebrow">AI 超市</span><h1>制作需求</h1><p>商户提交后由人工联系确认，不自动扣费或出图。需求和素材保留 30 天。</p></div>
+      <div><span className="eyebrow">AI 超市</span><h1>订单与需求</h1><p>AI 制作由平台承担费用，不扣用户余额。{list.data && (list.data.dailyLimit ? '每天最多调用 ' + list.data.dailyLimit + ' 次，超出后次日继续。' : '自动制作已暂停。')}订单保留 30 天。</p></div>
       <button className="button secondary" onClick={() => list.refetch()}><RefreshCw size={16} />刷新</button>
     </header>
     <section className="panel mp-list">
@@ -139,8 +146,9 @@ function Briefs() {
       {list.isLoading ? <Loading /> : !list.data?.items.length && <p>暂无制作需求</p>}
       {list.data?.items.map(item => <article key={item.id} className="mp-row mp-brief">
         <div><strong>{item.name}</strong><small>{item.id}</small></div><small>{formatDateTime(item.createdAt)}</small>
+        <span>{item.orderStatus ? stages[item.orderStatus] : '历史需求'}</span>
         <b className={item.handled ? '' : 'mp-live'}>{item.handled ? '已处理' : '待跟进'}</b>
-        <button className="button secondary compact" onClick={() => { choose(item.id); window.scrollTo(0,0) }}>查看需求</button>
+        <button className="button secondary compact" onClick={() => { choose(item); window.scrollTo(0,0) }}>{item.orderStatus ? '查看订单' : '查看需求'}</button>
       </article>)}
       <div className="mp-row mp-filter"><button className="button secondary compact" disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</button>第 {page} 页
         <button className="button secondary compact" disabled={!list.data?.more} onClick={() => setPage(page + 1)}>下一页</button></div>

@@ -126,6 +126,12 @@ func run() error {
 		}
 		gatewayHandler.SetImagePublisher(imagePublisher)
 	}
+	productionDone := make(chan struct{})
+	go func() {
+		defer close(productionDone)
+		gatewayHandler.RunProduction(stopContext, cfg.MarketDailyLimit)
+	}()
+	defer func() { stop(); <-productionDone }()
 	api := httpapi.New(cfg, store, cipher, limiter, gatewayHandler, monitorCollector)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,

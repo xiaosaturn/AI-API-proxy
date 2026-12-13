@@ -84,6 +84,8 @@ func (s *Server) Router() http.Handler {
 	router.Get("/api/public/products", s.publicProducts)
 	router.Get("/api/public/examples/{example}", s.productImage(false))
 	router.Post("/api/public/briefs", s.submitBrief)
+	router.Get("/api/public/orders/{order}", s.order)
+	router.Get("/api/public/orders/{order}/files/{position}", s.order)
 	// Public, same-origin browser entrypoint for the image generation page.
 	// Authentication and billing are still handled by the Relay bearer key.
 	router.Post("/api/public/images/generations", s.gateway.WithCallLogging(s.gateway.ImagesGenerations))
@@ -92,6 +94,10 @@ func (s *Server) Router() http.Handler {
 	router.Route("/api", func(api chi.Router) {
 		api.Use(s.requireSession)
 		api.Get("/me", s.me)
+		api.With(s.requireCSRF).Post("/briefs", s.submitBrief)
+		api.Get("/orders", s.myOrders)
+		api.Get("/orders/{order}", s.order)
+		api.Get("/orders/{order}/files/{position}", s.order)
 		api.With(s.requireCSRF).Post("/auth/logout", s.logout)
 		api.With(s.requireCSRF).Post("/auth/password", s.changeOwnPassword)
 		api.Get("/dashboard", s.dashboard)
@@ -131,6 +137,9 @@ func (s *Server) Router() http.Handler {
 			admin.With(s.requireCSRF).Put("/products/{product}", s.saveProduct)
 			admin.With(s.requireCSRF).Post("/products/preview", s.previewProduct)
 			admin.Get("/briefs", s.listBriefs)
+			admin.Get("/orders/{order}", s.order)
+			admin.Get("/orders/{order}/files/{position}", s.order)
+			admin.With(s.requireCSRF).Post("/orders/{order}/retry", s.retryOrder)
 			admin.Get("/briefs/{brief}", s.briefDetail)
 			admin.Get("/briefs/{brief}/photos/{position}", s.briefPhoto)
 			admin.With(s.requireCSRF).Put("/briefs/{brief}", s.updateBrief)
