@@ -95,7 +95,7 @@ function Catalogue({ home, services }: { home: boolean; services: Service[] }) {
               return <Link key={key} to={path(key)} aria-current={id === key ? 'page' : undefined}><Icon />{name}</Link>
             })}
           </nav>
-          <small>参考价 · 按份计价</small>
+          <small>微信支付 · 按份计价</small>
         </div>
         {query && <div className="market-query" role="status">“{query}” · {matches.length} 项服务 <Link to={industry ? '/industry/' + id : '/shop'}>清除搜索 <X size={14} /></Link></div>}
         {matches.length ? <div className="market-grid">
@@ -174,7 +174,7 @@ function ServiceDetail({ item, services }: { item: Service; services: Service[] 
         <div className="market-brief">
           <h1>{item.name}</h1>
           <p>{item.description}</p>
-          <div className="market-rate"><span>参考价</span><b>{price(item)}</b> / 份</div>
+          <div className="market-rate"><span>售价</span><b>{price(item)}</b> / 份</div>
           <h2>交付内容</h2>
           <p>{item.delivery}</p>
           <h2>请准备</h2>
@@ -184,7 +184,7 @@ function ServiceDetail({ item, services }: { item: Service; services: Service[] 
             <button className="market-outline" onClick={() => contact.current?.showModal()}><MessageCircle size={18} />咨询制作</button>
             {item.studio && <Link className="market-outline" to={item.studio}>自己动手做 <ArrowUpRight size={16} /></Link>}
           </div>
-          <small>提交后由 AI 制作，完成后在线取件。{item.studio && '自助工具中的 AI 生图需另备图片 Key。'}</small>
+          <small>下单后微信扫码付款，商家确认到账后由 AI 制作，完成后在线取件。{item.studio && '自助工具中的 AI 生图需另备图片 Key。'}</small>
         </div>
       </article>
       {item.id === 'company-profile' && <section className="market-copy">
@@ -237,7 +237,7 @@ export function MarketplacePage({ signedIn }: { signedIn: boolean }) {
           : part === 'cases' ? <Cases services={services} /> : <Catalogue services={services} home={!part} />}
         {!part && query.data && <>
           <Cases home services={services} />
-          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · 提交需求自动建单，支持在线查看进度和下载成品</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
+          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · 支持微信扫码付款，商家确认到账后自动制作并在线交付</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
         </>}
       </main>
       <PublicFooter marketplace />

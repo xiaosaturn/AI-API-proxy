@@ -7,6 +7,7 @@ import { ErrorNotice, Loading } from '../components/Feedback'
 import { catalogue, exampleURL, industries, matchesService, price, type Product, type Service } from '../data/marketplace'
 import { formatDateTime } from '../lib/format'
 import { stages, type Stage } from '../data/orders'
+import { ReceiverSettings } from './OrderPayment'
 import { OrderPanel } from './OrdersPage'
 import { ProductEditor } from './ProductEditor'
 import './adminMarketplace.css'
@@ -92,7 +93,7 @@ function Products() {
   </>
 }
 
-type Summary = { orderStatus: Stage | ''; id: string; name: string; createdAt: string; handled: boolean }
+type Summary = { priceFen: number; orderStatus: Stage | ''; id: string; name: string; createdAt: string; handled: boolean }
 type Detail = Omit<Summary, 'name' | 'orderStatus'> & { listing: Service; prompt: string; photos: number; answers: Record<string,string>; contact: string }
 
 function BriefDetail({ id, hasOrder, close }: { id: string; hasOrder: boolean; close: () => void }) {
@@ -111,7 +112,7 @@ function BriefDetail({ id, hasOrder, close }: { id: string; hasOrder: boolean; c
   if (!b) return <><button className="button secondary" onClick={close}>返回需求列表</button>{detail.error ? <ErrorNotice message={detail.error.message} /> : <Loading />}</>
   return <section className="panel mp-block">
     <div className="mp-row"><h2>{b.listing.name}</h2><button className="button secondary" onClick={close}>返回需求列表</button></div>
-    <small>{formatDateTime(b.createdAt)} · 提交时参考价 {price(b.listing)} · 商品版本 {b.listing.version} · {b.id}</small>
+    <small>{formatDateTime(b.createdAt)} · 下单金额 {price(b.listing)} · 商品版本 {b.listing.version} · {b.id}</small>
     {hasOrder && <OrderPanel id={id} admin remove={remove} />}
     <strong>联系商户 · {b.contact}</strong>
     <p>交付内容 · {b.listing.delivery}</p>
@@ -134,18 +135,30 @@ function BriefDetail({ id, hasOrder, close }: { id: string; hasOrder: boolean; c
 function Briefs() {
   const [page, setPage] = useState(1)
   const [selected, choose] = useState<Summary>()
-  const list = useQuery({ queryKey: [...briefsKey, page], queryFn: () => apiFetch<{ items: Summary[]; more: boolean; dailyLimit: number }>('/api/admin/briefs?page=' + page), staleTime: 0, refetchInterval: selected ? false : 12000 })
+  const [status, setStatus] = useState('')
+  const [order, setOrder] = useState('')
+  const list = useQuery({ queryKey: [...briefsKey, page, status, order], queryFn: () => apiFetch<{ items: Summary[]; more: boolean; dailyLimit: number }>('/api/admin/briefs?' + new URLSearchParams({ page: String(page), status, order })), staleTime: 0, refetchInterval: selected ? false : 12000 })
   if (selected) return <BriefDetail id={selected.id} hasOrder={!!selected.orderStatus} close={() => { choose(undefined); void list.refetch() }} />
   return <>
     <header className="page-heading action-heading">
-      <div><span className="eyebrow">AI 超市</span><h1>订单与需求</h1><p>AI 制作由平台承担费用，不扣用户余额。{list.data && (list.data.dailyLimit ? '每天最多调用 ' + list.data.dailyLimit + ' 次，超出后次日继续。' : '自动制作已暂停。')}订单保留 30 天。</p></div>
+      <div><span className="eyebrow">AI 超市</span><h1>订单与需求</h1><p>微信收款需人工核对，确认到账后自动制作。{list.data && (list.data.dailyLimit ? '每天最多调用 ' + list.data.dailyLimit + ' 次，超出后次日继续。' : '自动制作已暂停。')}成品交付后保留 30 天。</p></div>
       <button className="button secondary" onClick={() => list.refetch()}><RefreshCw size={16} />刷新</button>
     </header>
+    <ReceiverSettings />
     <section className="panel mp-list">
+      <div className="mp-row mp-filter">
+        <select aria-label="订单状态" value={status} onChange={e => { setPage(1); setStatus(e.target.value) }}>
+          <option value="">全部状态</option>
+          {Object.entries(stages).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <input aria-label="搜索订单" placeholder="搜索订单号或付款备注识别码" value={order} maxLength={36} onChange={e => { setPage(1); setOrder(e.target.value.trim()) }} />
+        <button className="button secondary compact" onClick={() => { setPage(1); setStatus('payment_review'); setOrder('') }}>只看待核款</button>
+      </div>
       {list.error && <ErrorNotice message={list.error.message} />}
       {list.isLoading ? <Loading /> : !list.data?.items.length && <p>暂无制作需求</p>}
       {list.data?.items.map(item => <article key={item.id} className="mp-row mp-brief">
         <div><strong>{item.name}</strong><small>{item.id}</small></div><small>{formatDateTime(item.createdAt)}</small>
+        <strong>¥{(item.priceFen / 100).toFixed(2)}</strong>
         <span>{item.orderStatus ? stages[item.orderStatus] : '历史需求'}</span>
         <b className={item.handled ? '' : 'mp-live'}>{item.handled ? '已处理' : '待跟进'}</b>
         <button className="button secondary compact" onClick={() => { choose(item); window.scrollTo(0,0) }}>{item.orderStatus ? '查看订单' : '查看需求'}</button>

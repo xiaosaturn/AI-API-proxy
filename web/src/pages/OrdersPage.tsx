@@ -6,6 +6,7 @@ import { apiFetch } from '../api/client'
 import { contactEmail } from '../components/PublicFooter'
 import { guestOrders, stages, uuid, type Order, type Delivery } from '../data/orders'
 import { formatDateTime } from '../lib/format'
+import { AdminPayment, CustomerPayment } from './OrderPayment'
 import './orders.css'
 
 type Access = { path: string; code: string }
@@ -88,9 +89,14 @@ export function OrderPanel({ id, admin = false, code = '', remove }: { id: strin
     queryFn: () => apiFetch<Order>(path, { headers: code ? { 'X-Order-Code': code } : {} }),
     refetchInterval: q => q.state.data?.deferred ? 60000 : q.state.data?.status === 'failed' ? 30000 : q.state.data && !q.state.data.deliveredAt ? 4000 : false,
   })
+  const refresh = () => {
+    void query.refetch()
+    void client.invalidateQueries({ queryKey: ['admin-briefs'] })
+    void client.invalidateQueries({ queryKey: ['my-orders'] })
+  }
   const retry = useMutation({
     mutationFn: () => apiFetch<void>(path + '/retry', { method: 'POST' }),
-    onSuccess: () => { void query.refetch(); void client.invalidateQueries({ queryKey: ['admin-briefs'] }) },
+    onSuccess: refresh,
   })
   const o = query.data
   if (!o) return <section className="order-card">{query.isPending ? '正在读取订单…' : <>
@@ -100,26 +106,29 @@ export function OrderPanel({ id, admin = false, code = '', remove }: { id: strin
   </>}</section>
   const done = o.status === 'delivered'
   const failed = o.status === 'failed'
+  const pending = o.paymentRequired && !o.paidAt
   const Icon = done ? CheckCircle2 : failed ? CircleAlert : o.status === 'making' ? Sparkles : Clock
   return <section className="order-card">
     <div className="order-row">
       <span className={'order-status ' + o.status} role="status"><Icon size={18} />{stages[o.status]}</span>
-      <span>已完成 {o.completed} / {o.total} 项</span>
+      {!pending && <span>已完成 {o.completed} / {o.total} 项</span>}
       {!done && <button onClick={() => query.refetch()}><RefreshCw size={15} />刷新进度</button>}
       {done && o.files && o.files.length > 1 && <DownloadAll id={id} files={o.files} access={access} />}
-      {admin && (done || failed) && remove}
+      {admin && (done || (failed && !o.paymentRequired)) && remove}
     </div>
-    {!admin && <div><h1>{o.name}</h1><p>{o.delivery} · 参考价 ¥{(o.priceFen / 100).toFixed(2)}</p></div>}
-    <progress max={o.total} value={o.completed} aria-label="订单进度" />
-    {admin && <small>已尝试 {o.attempts ?? 0} 次 · {o.production?.textModel} {o.production?.images.length ? o.production.imageModel : ''} {o.channel && ' · 最近渠道 ' + o.channel}</small>}
+    {!admin && <div><h1>{o.name}</h1><p>{o.delivery}{o.paidAt ? ' · 已付 ¥' + (o.priceFen / 100).toFixed(2) : !o.paymentRequired ? ' · 历史订单，无需支付' : ''}</p></div>}
+    {admin && o.paymentRequired && <AdminPayment key={o.claim + o.status} order={o} path={path} refresh={refresh} />}
+    {!admin && pending && <CustomerPayment key={o.claim + o.status} order={o} path={path} code={code} refresh={refresh} />}
+    {!pending && <progress max={o.total} value={o.completed} aria-label="订单进度" />}
+    {admin && !pending && <small>已尝试 {o.attempts ?? 0} 次 · {o.production?.textModel} {o.production?.images.length ? o.production.imageModel : ''} {o.channel && ' · 最近渠道 ' + o.channel}</small>}
     {admin && o.lastError && <p role="alert">{o.lastError}</p>}
-    {failed ? (admin ? <div className="order-row">
+    {pending ? null : failed ? (admin ? <div className="order-row">
       <button disabled={retry.isPending} onClick={() => { if (confirm('仅继续未完成的部分。请先核对上游，重新调用可能产生费用。')) retry.mutate() }}>继续制作</button>{retry.error?.message}
     </div> : <p>本次制作未完成，平台可从中断处继续。请保留订单号，<a href={'mailto:' + contactEmail + '?subject=' + encodeURIComponent('制作异常 ' + id)}>联系商家</a>，无需重新下单。</p>)
       : done ? <p>已于 {formatDateTime(o.deliveredAt!)} 交付。请核对文字与商品细节，并及时下载保存。</p>
       : o.deferred ? <p>今天的制作名额已用完，你的订单已保留。北京时间次日零点后继续排队。</p>
       : <p>订单已创建，后台将分项制作，全部完成后在这里交付。进度会自动刷新，可稍后回来查看。</p>}
-    {!admin && <small>订单号 {id}<br />下单时间 {formatDateTime(o.createdAt)} · 下单起保留 30 天</small>}
+    {!admin && <small>订单号 {id}<br />下单时间 {formatDateTime(o.createdAt)} · {done ? "成品交付后保留 30 天" : pending ? "请及时完成付款核对" : "交付后请及时下载"}</small>}
     {code && <div className="order-key">
       <strong>请保存专属取件链接</strong>
       <p>持有链接的人可以查看和下载成品。游客关闭标签页后，请用此链接取件。</p>
@@ -136,7 +145,7 @@ export function OrdersPage({ signedIn }: { signedIn: boolean }) {
   const guest = guestOrders()
   const list = useQuery({ queryKey: ['my-orders'], enabled: signedIn && !id, gcTime: 0, staleTime: 0,
     queryFn: () => apiFetch<Order[]>('/api/orders'),
-    refetchInterval: q => q.state.data?.some(o => ['queued','making'].includes(o.status)) ? 8000 : false })
+    refetchInterval: q => q.state.data?.some(o => ['payment_review','queued','making'].includes(o.status)) ? 8000 : false })
   return <div className="order-page">
     {id ? <>
       <Link to="/orders">← 我的订单</Link>
@@ -147,7 +156,7 @@ export function OrdersPage({ signedIn }: { signedIn: boolean }) {
       {signedIn && list.error && <p role="alert">{list.error.message}</p>}
       {signedIn && list.data?.map(o => <Link className="order-listing" key={o.id} to={'/orders/' + o.id}>
         <div><strong>{o.name}</strong><small>{formatDateTime(o.createdAt)} · {o.id}</small></div>
-        <span>{stages[o.status]} · {o.completed}/{o.total}</span><ArrowRight size={18} />
+        <span>{stages[o.status]} · {o.paymentRequired && !o.paidAt ? '¥' + (o.priceFen / 100).toFixed(2) : o.completed + '/' + o.total}</span><ArrowRight size={18} />
       </Link>)}
       {!!guest.length && <h2>当前标签页的游客订单</h2>}
       {guest.map(item => <Link className="order-listing" key={item.id} to={'/orders/' + item.id + '#' + item.code}>

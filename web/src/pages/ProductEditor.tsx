@@ -161,7 +161,7 @@ export function ProductEditor({ initial, products, onSave, close, saving, error 
             <label>商品名称<input value={p.name} maxLength={60} onChange={e => set({ name: e.target.value })} /></label>
             <label>商品标识 · 保存后固定<input placeholder="如 spring-poster" disabled={!!p.version} maxLength={60} value={p.id} onChange={e => set({ id: e.target.value })} /></label>
             <label>行业<select value={p.industry} onChange={e => set({ industry: e.target.value as Product['industry'] })}>{Object.entries(industries).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-            <label>参考价（元 / 份）<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />{!validAmount && <small>请输入正数，最多两位小数。</small>}</label>
+            <label>售价（元 / 份）<input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />{!validAmount && <small>请输入正数，最多两位小数。</small>}</label>
             <label>排序 · 数字小优先<input type="number" min={0} max={9999} value={p.priority} onChange={e => set({ priority: Number(e.target.value) })} /></label>
             <label>自助入口<select value={p.studio ?? ''} onChange={e => set({ studio: (e.target.value || undefined) as Product['studio'] })}><option value="">不显示</option><option value="/commerce-studio">电商商品图</option><option value="/content-studio">图文创作</option></select></label>
           </div>

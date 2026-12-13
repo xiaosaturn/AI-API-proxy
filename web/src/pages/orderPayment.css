@@ -1,0 +1,29 @@
+.pay-box,.pay-settings form,.pay-box form {display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.pay-box {padding:clamp(14px,3vw,26px);border-radius:16px;background:var(--cloud,var(--blue-soft));border:1px solid var(--line,var(--border))}
+.pay-box p,.pay-box small,.pay-settings small {line-height:1.7}
+.pay-box .pay-price {color:var(--price,var(--blue));font-size:28px;font-variant-numeric:tabular-nums;margin-left:auto}
+.pay-box .pay-qr,.pay-settings .pay-qr {width:100%;max-width:232px;padding:10px;background:white;border-radius:12px;justify-self:center}
+.pay-scan {display:grid;grid-template-columns:minmax(160px,232px) minmax(0,1fr);gap:24px;align-items:center}
+.pay-scan>div {display:grid;gap:10px;min-width:0}
+.pay-scan h3 {font-size:18px;margin:0}
+.pay-box code {width:fit-content;letter-spacing:1px;color:var(--link,var(--blue));font-size:18px;font-weight:700;user-select:all}
+.pay-box label {display:grid;gap:8px;font-size:15px;font-weight:600}
+.pay-box input {width:100%;min-width:0;font:inherit;font-weight:400;padding:11px 14px;border-radius:10px;border:1px solid var(--line,var(--border));background:var(--paper,var(--panel));color:var(--ink)}
+.pay-box button.pay-action {justify-content:center;background:#11754a;color:#fff;border-color:transparent;min-height:44px;padding-inline:20px}
+.pay-box button.pay-action:disabled {opacity:.6;cursor:not-allowed}
+.pay-box [role=alert] {padding:12px;border-radius:10px;line-height:1.6}
+.pay-notice,.pay-settings summary {display:flex;align-items:center;gap:12px}
+.pay-notice svg {flex:none;color:var(--green)}
+.pay-settings summary {cursor:pointer;font-weight:650;list-style:none}
+.pay-settings summary::after {content:'展开';font-size:14px;color:var(--blue);margin-left:auto;flex:none}
+.pay-settings[open] summary::after {content:'收起'}
+.pay-settings form {margin-top:18px}
+.pay-settings input[type=file] {padding:9px}
+.order-status.payment_review,.order-status.awaiting_payment {color:var(--price,var(--blue));background:#eaa41c17}
+@media(max-width:680px){
+ .pay-scan {grid-template-columns:minmax(0,1fr);gap:14px}
+ .pay-box input {font-size:16px}
+ .pay-price {width:100%}
+ .pay-box button.pay-action {width:100%}
+ .pay-settings summary {font-size:14px}
+}

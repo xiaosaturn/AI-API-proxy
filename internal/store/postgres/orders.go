@@ -11,21 +11,30 @@ import (
 )
 
 type Order struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	Delivery    string            `json:"delivery"`
-	PriceFen    int               `json:"priceFen"`
-	Status      string            `json:"status"`
-	Completed   int               `json:"completed"`
-	Total       int               `json:"total"`
-	CreatedAt   time.Time         `json:"createdAt"`
-	Deferred    bool              `json:"deferred,omitempty"`
-	DeliveredAt *time.Time        `json:"deliveredAt"`
-	Files       []OrderFile       `json:"files,omitempty"`
-	LastError   string            `json:"lastError,omitempty"`
-	Attempts    int               `json:"attempts,omitempty"`
-	Channel     string            `json:"channel,omitempty"`
-	Plan        *marketplace.Plan `json:"production,omitempty"`
+	PaymentRequired bool              `json:"paymentRequired"`
+	PaidAt          *time.Time        `json:"paidAt,omitempty"`
+	Payee           string            `json:"payee,omitempty"`
+	ReceiverID      string            `json:"receiverId,omitempty"`
+	Claim           int               `json:"claim"`
+	ClaimedAt       *time.Time        `json:"claimedAt,omitempty"`
+	ClaimNote       string            `json:"claimNote,omitempty"`
+	ReviewNote      string            `json:"reviewNote,omitempty"`
+	ReceiptTail     string            `json:"receiptTail,omitempty"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Delivery        string            `json:"delivery"`
+	PriceFen        int               `json:"priceFen"`
+	Status          string            `json:"status"`
+	Completed       int               `json:"completed"`
+	Total           int               `json:"total"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	Deferred        bool              `json:"deferred,omitempty"`
+	DeliveredAt     *time.Time        `json:"deliveredAt"`
+	Files           []OrderFile       `json:"files,omitempty"`
+	LastError       string            `json:"lastError,omitempty"`
+	Attempts        int               `json:"attempts,omitempty"`
+	Channel         string            `json:"channel,omitempty"`
+	Plan            *marketplace.Plan `json:"production,omitempty"`
 }
 
 type OrderFile struct {
@@ -36,11 +45,11 @@ type OrderFile struct {
 	Content  []byte `json:"-"`
 }
 
-const orderColumns = `o.id,b.listing->>'name',b.listing->>'delivery',(b.listing->>'priceFen')::int,o.status,o.completed,o.total,o.created_at,o.available_at>now(),o.delivered_at`
-const orderFrom = ` FROM marketplace_orders o JOIN marketplace_briefs b USING(id) `
+const orderColumns = `o.id,b.listing->>'name',b.listing->>'delivery',(b.listing->>'priceFen')::int,o.status,o.completed,o.total,o.created_at,o.available_at>now(),o.delivered_at,o.payment_required,receipt.confirmed_at`
+const orderFrom = ` FROM marketplace_orders o JOIN marketplace_briefs b USING(id) LEFT JOIN marketplace_receipts receipt ON receipt.order_id=o.receipt_id `
 
 func (o *Order) fields() []any {
-	return []any{&o.ID, &o.Name, &o.Delivery, &o.PriceFen, &o.Status, &o.Completed, &o.Total, &o.CreatedAt, &o.Deferred, &o.DeliveredAt}
+	return []any{&o.ID, &o.Name, &o.Delivery, &o.PriceFen, &o.Status, &o.Completed, &o.Total, &o.CreatedAt, &o.Deferred, &o.DeliveredAt, &o.PaymentRequired, &o.PaidAt}
 }
 
 func (s *Store) MyOrders(ctx context.Context, uid string) ([]Order, error) {
@@ -64,10 +73,11 @@ const canReadOrder = `o.id=$1 AND ($2 OR o.owner_id=NULLIF($3,'')::uuid OR (o.ow
 
 func (s *Store) OrderDetail(ctx context.Context, id string, access OrderAccess) (Order, error) {
 	var o Order
-	cols, fields := orderColumns, o.fields()
+	cols := orderColumns + `,o.payee,o.claim_no,o.claimed_at,o.review_note,coalesce((SELECT version::text FROM marketplace_receiver, LATERAL (SELECT o.plan AS spec) plan WHERE version=o.receiver_id AND o.status='awaiting_payment' AND ` + checkoutReady + `),'')`
+	fields := append(o.fields(), &o.Payee, &o.Claim, &o.ClaimedAt, &o.ReviewNote, &o.ReceiverID)
 	if access.Admin {
-		cols += `,o.last_error,o.attempts,o.channel_id,o.plan`
-		fields = append(fields, &o.LastError, &o.Attempts, &o.Channel, &o.Plan)
+		cols += `,o.last_error,o.attempts,o.channel_id,o.plan,o.claim_note,coalesce(receipt.transaction_tail,'')`
+		fields = append(fields, &o.LastError, &o.Attempts, &o.Channel, &o.Plan, &o.ClaimNote, &o.ReceiptTail)
 	}
 	err := s.pool.QueryRow(ctx, `SELECT `+cols+orderFrom+`WHERE `+canReadOrder, id, access.Admin, access.Owner, access.Digest).Scan(fields...)
 	if err != nil || o.Status != "delivered" && !access.Admin {
@@ -117,7 +127,7 @@ func (s *Store) ClaimProduction(ctx context.Context, dailyLimit int) (Production
 	err = tx.QueryRow(ctx, `SELECT o.id,o.plan,o.completed,o.attempts+1,b.prompt,
  (SELECT count(*) FROM marketplace_photos WHERE brief_id=o.id)
  FROM marketplace_orders o JOIN marketplace_briefs b USING(id)
- WHERE o.status='queued' AND o.available_at<=now() ORDER BY o.available_at,o.created_at
+ WHERE o.status='queued' AND (NOT o.payment_required OR o.receipt_id=o.id) AND o.available_at<=now() ORDER BY o.available_at,o.created_at
  LIMIT 1 FOR UPDATE OF o SKIP LOCKED`).Scan(&j.ID, &j.Plan, &j.Position, &j.Attempt, &j.Prompt, &j.PhotoCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, tx.Commit(ctx)
@@ -178,7 +188,7 @@ func (s *Store) FinishProduction(ctx context.Context, j ProductionJob, channel s
 func (s *Store) RetryProduction(ctx context.Context, id, actor string) error {
 	tag, err := s.pool.Exec(ctx, `WITH retried AS (
  UPDATE marketplace_orders SET status='queued',last_error='',available_at=now(),updated_at=now()
- WHERE id=$1 AND status='failed' RETURNING id)
+ WHERE id=$1 AND status='failed' AND (NOT payment_required OR receipt_id=id) RETURNING id)
  INSERT INTO audit_logs(actor_user_id,action,target_type,target_id,metadata)
  SELECT $2,'brief.retry','brief',id::text,'{}'::jsonb FROM retried`, id, actor)
 	if err == nil && tag.RowsAffected() == 0 {

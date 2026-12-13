@@ -52,7 +52,7 @@ const pageTitles: Record<string, string> = {
   '/console/pricing': '计费倍率',
   '/console/docs': '接入文档',
   '/console/admin/products': '商品管理',
-  '/console/admin/briefs': '制作需求',
+  '/console/admin/briefs': '订单与需求',
   '/console/admin/users': '用户与邀请',
   '/console/admin/openai': 'OpenAI 渠道',
   '/console/admin/prices': '模型价格',

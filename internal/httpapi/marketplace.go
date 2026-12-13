@@ -25,6 +25,10 @@ import (
 func marketError(w http.ResponseWriter, err error) {
 	var invalid postgres.BriefValidationError
 	switch {
+	case errors.Is(err, postgres.ErrNoReceiver), errors.Is(err, postgres.ErrNoModel):
+		writeError(w, 503, "checkout_unavailable", err.Error())
+	case errors.Is(err, postgres.ErrPaymentState), errors.Is(err, postgres.ErrReceiptUsed):
+		writeError(w, 409, "payment_conflict", err.Error())
 	case errors.Is(err, postgres.ErrMarketConflict):
 		writeError(w, 409, "product_changed", "商品已更新、已下架或标识已存在，请刷新后核对")
 	case errors.Is(err, postgres.ErrBriefLimit):
@@ -256,7 +260,7 @@ func (s *Server) listBriefs(w http.ResponseWriter, r *http.Request) {
 	if page < 1 || page > 10000 {
 		page = 1
 	}
-	items, err := s.store.Briefs(r.Context(), page)
+	items, err := s.store.Briefs(r.Context(), page, r.URL.Query().Get("status"), strings.TrimSpace(r.URL.Query().Get("order")))
 	if err != nil {
 		marketError(w, err)
 		return

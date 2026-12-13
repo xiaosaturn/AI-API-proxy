@@ -97,6 +97,7 @@ type BriefPhoto struct {
 }
 
 type BriefSummary struct {
+	PriceFen    int       `json:"priceFen"`
 	OrderStatus string    `json:"orderStatus"`
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -142,12 +143,25 @@ func (s *Store) SubmitBrief(ctx context.Context, input BriefInput, photos []Brie
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
+	var receiver Receiver
+	if err = tx.QueryRow(ctx, "SELECT version,name FROM marketplace_receiver FOR SHARE").Scan(&receiver.ID, &receiver.Name); errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoReceiver
+	} else if err != nil {
+		return "", err
+	}
 	p, err := scanProduct(tx.QueryRow(ctx, `SELECT `+productColumns+` FROM marketplace_products WHERE id=$1 AND published AND version=$2 FOR SHARE`, input.ProductID, input.Version))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrMarketConflict
 	}
 	if err != nil {
 		return "", err
+	}
+	var ready bool
+	if err = tx.QueryRow(ctx, `SELECT `+checkoutReady+` FROM (SELECT $1::jsonb AS spec) plan`, p.Production).Scan(&ready); err != nil {
+		return "", err
+	}
+	if !ready {
+		return "", ErrNoModel
 	}
 	prompt, err := p.Render(input.Answers, len(photos))
 	if err != nil {
@@ -179,22 +193,25 @@ func (s *Store) SubmitBrief(ctx context.Context, input BriefInput, photos []Brie
 	if err = p.Production.Validate(); err != nil {
 		return "", BriefValidationError{err}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO marketplace_orders(id,owner_id,pickup_digest,plan,total)
- VALUES($1,NULLIF($2,'')::uuid,$3,$4,$5)`, id, input.OwnerID, input.PickupDigest, p.Production, p.Production.Count())
+	_, err = tx.Exec(ctx, `INSERT INTO marketplace_orders(id,owner_id,pickup_digest,plan,total,receiver_id,payee)
+ VALUES($1,NULLIF($2,'')::uuid,$3,$4,$5,$6,$7)`, id, input.OwnerID, input.PickupDigest, p.Production, p.Production.Count(), receiver.ID, receiver.Name)
 	if err != nil {
 		return "", err
 	}
 	return id, tx.Commit(ctx)
 }
 
-func (s *Store) Briefs(ctx context.Context, page int) ([]BriefSummary, error) {
-	rows, err := s.pool.Query(ctx, `SELECT b.id,listing->>'name',handled,b.created_at,coalesce(o.status,'') FROM marketplace_briefs b LEFT JOIN marketplace_orders o USING(id) ORDER BY b.created_at DESC,b.id LIMIT 21 OFFSET $1`, (page-1)*20)
+func (s *Store) Briefs(ctx context.Context, page int, status, search string) ([]BriefSummary, error) {
+	rows, err := s.pool.Query(ctx, `SELECT b.id,listing->>'name',handled,b.created_at,coalesce(o.status,''),(b.listing->>'priceFen')::int
+  FROM marketplace_briefs b LEFT JOIN marketplace_orders o USING(id)
+  WHERE ($2='' OR o.status=$2) AND ($3='' OR starts_with(replace(b.id::text,'-',''),replace(lower($3),'-','')))
+  ORDER BY b.created_at DESC,b.id LIMIT 21 OFFSET $1`, (page-1)*20, status, search)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BriefSummary, error) {
 		var b BriefSummary
-		err := row.Scan(&b.ID, &b.Name, &b.Handled, &b.CreatedAt, &b.OrderStatus)
+		err := row.Scan(&b.ID, &b.Name, &b.Handled, &b.CreatedAt, &b.OrderStatus, &b.PriceFen)
 		return b, err
 	})
 }
@@ -214,7 +231,7 @@ func (s *Store) BriefImage(ctx context.Context, id string, index int) (BriefPhot
 }
 
 func (s *Store) UpdateBrief(ctx context.Context, id string, handled *bool) error {
-	query := `DELETE FROM marketplace_briefs WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM marketplace_orders WHERE id=$1 AND status IN ('queued','making'))`
+	query := `DELETE FROM marketplace_briefs WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM marketplace_orders WHERE id=$1 AND (status IN ('queued','making','payment_review') OR (status='failed' AND receipt_id IS NOT NULL)))`
 	args := []any{id}
 	if handled != nil {
 		query = `UPDATE marketplace_briefs SET handled=$2 WHERE id=$1`
@@ -252,7 +269,10 @@ func (s *Store) ProductImage(ctx context.Context, id string, admin bool) (BriefP
 }
 
 func (s *Store) PurgeBriefs(ctx context.Context) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM marketplace_briefs WHERE created_at < now()-interval '30 days'`)
+	_, err := s.pool.Exec(ctx, `DELETE FROM marketplace_briefs b WHERE created_at < now()-interval '30 days'
+ AND NOT EXISTS(SELECT 1 FROM marketplace_orders o WHERE o.id=b.id AND o.payment_required
+ AND (o.status IN ('payment_review','queued','making','failed') OR o.delivered_at>now()-interval '30 days'
+ OR (o.status='payment_issue' AND o.updated_at>now()-interval '30 days')))`)
 	if err != nil {
 		return err
 	}

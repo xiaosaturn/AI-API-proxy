@@ -62,6 +62,14 @@ const landingTools = [
 
 const releaseNotes = [
   {
+    date: '2026-12-13T22:30:00+08:00',
+    displayDate: '2026.12.13',
+    category: 'AI 超市',
+    title: '微信扫码付款与人工核款',
+    summary: '下单后扫码支付并提交付款说明，商家确认到账后自动制作。',
+    items: ['登录用户和游客都能跟踪核款进度', '付款信息需要补充时，可在原订单重新提交，无需再次付款'],
+  },
+  {
     date: '2026-12-13T22:15:00+08:00',
     displayDate: '2026.12.13',
     category: 'AI 超市',

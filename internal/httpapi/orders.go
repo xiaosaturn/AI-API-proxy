@@ -41,6 +41,22 @@ func (s *Server) order(w http.ResponseWriter, r *http.Request) {
 		access.Owner = u.ID
 		access.Admin = u.Role == "admin" && strings.HasPrefix(r.URL.Path, "/api/admin/")
 	}
+	if r.Method == http.MethodPost {
+		var in struct {
+			Claim int    `json:"claim"`
+			Note  string `json:"note"`
+		}
+		if decodeJSON(w, r, &in, 2048) != nil {
+			writeError(w, 400, "invalid_payment", "请检查付款说明")
+			return
+		}
+		if err := s.store.ReportPayment(r.Context(), id, access, in.Claim, in.Note); err != nil {
+			marketError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if index := chi.URLParam(r, "position"); index != "" {
 		pos, err := strconv.Atoi(index)
 		if err != nil || pos < 0 || pos > 5 {
@@ -61,6 +77,17 @@ func (s *Server) order(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		marketError(w, err)
 		return
+	}
+	if version := chi.URLParam(r, "version"); version != "" {
+		if version != o.ReceiverID || s.cfg.MarketDailyLimit == 0 {
+			marketError(w, pgx.ErrNoRows)
+			return
+		}
+		s.receiverImage(w, r, version)
+		return
+	}
+	if s.cfg.MarketDailyLimit == 0 {
+		o.ReceiverID = ""
 	}
 	writeJSON(w, 200, o)
 }

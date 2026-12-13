@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { ChevronRight, ImagePlus, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -64,6 +64,8 @@ export function BriefPage({ service, signedIn }: { service: Service; signedIn: b
   // Pin the schema while editing. A stale version will be rejected at submission.
   const [item] = useState(service)
   const navigate = useNavigate()
+  const checkout = useQuery({ queryKey: ['checkout', item.id], staleTime: 0, refetchInterval: 30000,
+    queryFn: () => apiFetch<{ available: boolean }>('/api/public/checkout?product=' + encodeURIComponent(item.id)) })
   const [pickup] = useState(() => crypto.randomUUID())
   const [submissionId] = useState(() => crypto.randomUUID())
   const [files, setFiles] = useState<File[]>([])
@@ -95,18 +97,19 @@ export function BriefPage({ service, signedIn }: { service: Service; signedIn: b
       <aside>
         <img src={exampleURL(item.examples[0])} alt="" />
         <h2>{item.name}</h2><p>{item.delivery}</p>
-        <div>参考价 <b>{price(item)}</b> / 份</div>
+        <div>应付金额 <b>{price(item)}</b> / 份</div>
         <strong>准备材料</strong>
         <ul>{item.materials.map(text => <li key={text}>{text}</li>)}</ul>
       </aside>
       <form onSubmit={send}>
-        <h1>填写制作需求</h1><p>带 * 的项目必填。提交后自动创建订单并开始排队，完成后可在线取件。</p>
+        <h1>填写制作需求</h1><p>带 * 的项目必填。提交后请用微信扫码付款，商家核实到账后自动制作，完成后可在线取件。</p>
         <fieldset disabled={submit.isPending}>
           <BriefFields fields={item.fields} files={files} onFiles={setFiles} />
           <label>联系方式 *<input name="contact" placeholder="微信号、手机号或邮箱，仅供商家联系" required minLength={4} maxLength={120} /></label>
-          <small>请仅提交有权使用的资料。提交即同意将制作内容和参考图发送至 AI 服务商处理。联系信息单独保存，订单、素材和成品保留 30 天。<Link to="/privacy" target="_blank">隐私政策</Link></small>
+          <small>请仅提交有权使用的资料。提交即同意在收款确认后将制作内容和参考图发送至 AI 服务商。联系信息单独保存，成品交付后保留 30 天。<Link to="/privacy" target="_blank">隐私政策</Link></small>
           {submit.error && <div role="alert">{submit.error.message} {submit.error instanceof APIError && submit.error.status === 409 && <button type="button" onClick={() => location.reload()}>重新加载商品</button>}</div>}
-          <div><button className="market-action" disabled={submit.isPending}>{submit.isPending ? '正在提交…' : '提交并开始制作'}</button><small>{signedIn ? '订单保存至当前账号' : '请保存游客取件链接'} · 本次不扣费</small></div>
+          {!checkout.isPending && !checkout.data?.available && <div role="alert">暂未开放收款，请稍后重试或联系商家。</div>}
+          <div><button className="market-action" disabled={submit.isPending || !checkout.data?.available}>{submit.isPending ? '正在提交…' : '提交订单，去付款 ' + price(item)}</button><small>{signedIn ? '订单保存至当前账号' : '请保存游客取件链接'} · 不扣 API 余额</small></div>
         </fieldset>
       </form>
     </div>
