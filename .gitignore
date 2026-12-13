@@ -1,0 +1,37 @@
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+!*.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local database exports. Keep versioned migrations under internal/.
+/*.sql
+*.sql.gz
+*.sql.zip
+*.dump
+*.backup
+*.sqlite
+*.sqlite3
+
+# Local artifacts and unrelated document generation
+/server
+/.venv/
+/output/
+/create_food_filing_*.py
+/make_sanzijing_cards.py
+__pycache__/
+*.tar.gz
+.DS_Store
+bin/
+coverage/
+web/dist/
+web/node_modules/
+web/*.tsbuildinfo
+web/vite.config.js
+web/vite.config.d.ts
+*.log

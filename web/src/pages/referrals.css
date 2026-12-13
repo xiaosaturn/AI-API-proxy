@@ -1,0 +1,41 @@
+.referral-page { --referral-soft: color-mix(in srgb, var(--blue) 6%, var(--panel)); }
+.referral-page label { color:inherit; }
+.referral-page .page-heading { display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:20px; }
+.referral-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.referral-notice { padding:14px 18px; margin-bottom:18px; border:1px solid var(--border); border-radius:12px; background:var(--referral-soft); color:var(--blue); }
+.referral-rules { display:flex; align-items:flex-start; gap:16px; padding:22px; margin-bottom:22px; background:var(--referral-soft); }
+.referral-rules > svg { flex:none; color:var(--blue); }
+.referral-page p { line-height:1.7; color:var(--muted); }
+.referral-rules p { margin:8px 0 0; font-size:14px; }
+.referral-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:22px; }
+.referral-metrics .panel { padding:22px; display:grid; gap:12px; min-width:0; }
+.referral-metrics span { color:var(--muted); font-size:14px; }
+.referral-metrics strong { font-size:26px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.referral-share { padding:24px; margin-bottom:24px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:24px; align-items:center; }
+.referral-share h2 { display:flex; align-items:center; gap:10px; font-size:20px; margin:0; }
+.referral-share code { display:block; overflow-wrap:anywhere; white-space:normal; font-size:16px; }
+.referral-share .referral-actions { flex-direction:column; align-items:stretch; }
+.referral-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+.referral-tabs button { padding:11px 18px; border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--muted); font:inherit; }
+.referral-tabs button.active { background:var(--blue); color:white; border-color:var(--blue); }
+.referral-filters { display:flex; flex-wrap:wrap; align-items:end; gap:14px; padding:20px; border-bottom:1px solid var(--border); }
+.referral-filters label { display:flex; flex-direction:column; gap:8px; flex:1; min-width:150px; font-size:13px; }
+.referral-table { min-width:740px; }
+.referral-table td { max-width:420px; overflow-wrap:anywhere; }
+.referral-table small { display:block; color:var(--muted); margin-top:6px; line-height:1.6; white-space:normal; }
+.referral-status { display:inline-block; padding:6px 10px; white-space:nowrap; border-radius:8px; background:var(--referral-soft); color:var(--blue); font-size:13px; }
+.referral-status.revoked,.referral-status.disabled,.referral-status.expired { color:var(--muted); background:color-mix(in srgb,var(--muted) 10%,var(--panel)); }
+.referral-empty { text-align:center; padding:40px !important; color:var(--muted); }
+.referral-pagination { padding:18px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; border-top:1px solid var(--border); background:var(--panel); color:var(--muted); }
+.referral-pagination > div,.referral-pagination label { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.referral-pagination select { width:auto; }
+.referral-form { padding:24px; }
+.referral-form fieldset { border:0; padding:0; margin:0; display:grid; gap:18px; min-width:0; }
+.referral-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+.referral-form label { display:flex; flex-direction:column; gap:8px; min-width:0; font-size:14px; }
+.referral-form p { margin:0; font-size:14px; }
+.referral-form .referral-check { flex-direction:row; align-items:center; }
+.referral-check input { width:18px; height:18px; min-height:0; }
+.referral-page button:disabled { opacity:.5; cursor:not-allowed; }
+@media(max-width:850px) { .referral-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .referral-share { grid-template-columns:1fr; } .referral-share .referral-actions { flex-direction:row; } }
+@media(max-width:520px) { .referral-form-grid { grid-template-columns:1fr; } .referral-pagination > div { width:100%; } .referral-metrics .panel { padding:16px; } .referral-metrics strong { font-size:22px; } .referral-rules { padding:18px; } }

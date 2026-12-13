@@ -1,0 +1,57 @@
+name: relay-mvp
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: relay
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: relay-local-only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay -d relay"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - relay_postgres:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - relay_redis:/data
+    restart: unless-stopped
+
+  app:
+    build: .
+    ports:
+      - "12568:12568"
+    environment:
+      APP_ENV: development
+      HTTP_ADDR: :12568
+      DATABASE_URL: postgres://relay:relay-local-only@postgres:5432/relay?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      COOKIE_SECURE: "false"
+      APP_KEY_HASH_SECRET: local-key-hash-secret-change-before-production-2026
+      SESSION_HASH_SECRET: local-session-hash-secret-change-before-production-2026
+      APP_ENCRYPTION_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-RelayLocal!2026}
+      BOOTSTRAP_INVITE_CODE: ${BOOTSTRAP_INVITE_CODE:-relay-preview}
+      OPENAI_BASE_URL: https://api.openai.com/v1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  relay_postgres:
+  relay_redis:
