@@ -237,7 +237,7 @@ export function MarketplacePage({ signedIn }: { signedIn: boolean }) {
           : part === 'cases' ? <Cases services={services} /> : <Catalogue services={services} home={!part} />}
         {!part && query.data && <>
           <Cases home services={services} />
-          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · 支持微信扫码付款，商家确认到账后自动制作并在线交付</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
+          <div className="market-update" id="changelog"><Sparkles size={18} /><span>2026.12.13 · 支持微信扫码付款与自动交付，图片接口新增 GPT Image 2.5</span><Link to="/developer#changelog">更新日志 <ArrowRight size={15} /></Link></div>
         </>}
       </main>
       <PublicFooter marketplace />

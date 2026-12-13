@@ -62,6 +62,14 @@ const landingTools = [
 
 const releaseNotes = [
   {
+    date: '2026-12-13T22:45:00+08:00',
+    displayDate: '2026.12.13',
+    category: '图片接口',
+    title: '支持 GPT Image 2.5 生成和编辑图片',
+    summary: '使用普通 API 密钥，将 model 设为 gpt-image-2.5 即可调用。未指定模型时仍使用 gpt-image-2。',
+    items: ['支持自定义尺寸和 low、medium、high 三档质量', '单独配置 2.5 的价格和倍率，用量不完整时按对应规格的单张价格结算'],
+  },
+  {
     date: '2026-12-13T22:30:00+08:00',
     displayDate: '2026.12.13',
     category: 'AI 超市',

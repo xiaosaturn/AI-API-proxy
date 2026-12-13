@@ -113,8 +113,8 @@ func (h *Handler) ImagesGenerations(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		imagePrice = price
-		tokenPriced = (envelope.Model == imagespec.Model || envelope.Model == imagespec.Model25) && price.InputPerMillionMicrousd > 0 && price.OutputPerMillionMicrousd > 0
-		// Only GPT Image 2 has a local output-token estimate. For 2.5 reserve
+		tokenPriced = imagespec.UsesImage2Canvas(envelope.Model) && price.InputPerMillionMicrousd > 0 && price.OutputPerMillionMicrousd > 0
+		// The GPT Image 2 estimate uses a different grid. For 2.5 reserve
 		// its own configured per-image fallback, then settle using actual usage.
 		if tokenPriced && envelope.Model == imagespec.Model {
 			imageCost, err = estimatedImageGenerationCost(envelope, price)
@@ -310,6 +310,7 @@ func (h *Handler) proxyImageUpload(w http.ResponseWriter, r *http.Request, endpo
 		return
 	}
 	var imageCost int64
+	var imagePrice domain.ModelPrice
 	if key.SingleUseImage != nil {
 		imageCost = key.SingleUseImage.MaxCostMicrousd
 		if imageCost <= 0 {
@@ -322,6 +323,7 @@ func (h *Handler) proxyImageUpload(w http.ResponseWriter, r *http.Request, endpo
 			writeOpenAIError(w, http.StatusBadRequest, "image_price_not_configured", "该图片分辨率和质量尚未配置价格或未启用")
 			return
 		}
+		imagePrice = price
 		imageCost, err = billing.ImageCost(int64(envelope.N), price)
 		if err != nil {
 			writeOpenAIError(w, http.StatusBadRequest, "image_price_not_configured", "图片规格尚未配置有效的单张价格")
@@ -425,14 +427,26 @@ func (h *Handler) proxyImageUpload(w http.ResponseWriter, r *http.Request, endpo
 		return
 	}
 	responseBody = ensureImageResponseCreated(responseBody, time.Now())
-	usage, _, valid := validateImageGenerationResponse(responseBody, envelope.N)
+	usage, usageFound, valid := validateImageGenerationResponse(responseBody, envelope.N)
 	if !valid {
 		_ = h.store.FailRequest(context.WithoutCancel(r.Context()), reservation.RequestID, "image_missing", time.Since(started).Milliseconds(), true)
 		writeOpenAIError(w, http.StatusBadGateway, "upstream_response_error", "上游响应中没有有效图片，请联系管理员核对")
 		return
 	}
-	settlement := domain.RequestSettlement{
-		Usage: usage, ImageCostMicrousd: imageCost, ImageCount: int64(envelope.N), BillingSource: "fixed_image",
+	tokenPriced := envelope.Model == imagespec.Model25 && imagePrice.InputPerMillionMicrousd > 0 && imagePrice.OutputPerMillionMicrousd > 0
+	if tokenPriced && usage.InputTokens > 0 && usage.details == nil {
+		// An edit includes reference images. A combined input total cannot
+		// distinguish the two rates, so use the configured fallback.
+		usageFound = false
+	}
+	settlement, err := imageGenerationSettlement(key.SingleUseImage != nil, tokenPriced, imageCost, usage, usageFound, imagePrice, envelope.N)
+	if err != nil {
+		_ = h.store.FailRequest(context.WithoutCancel(r.Context()), reservation.RequestID, "cost_calculation_failed", time.Since(started).Milliseconds(), true)
+		writeOpenAIError(w, http.StatusBadGateway, "cost_calculation_failed", "图片已生成但费用计算失败，请联系管理员核对")
+		return
+	}
+	if tokenPriced {
+		w.Header().Set("X-Relay-Billing-Source", settlement.BillingSource)
 	}
 	if err := h.store.FinalizeRequest(context.WithoutCancel(r.Context()), reservation.RequestID, settlement, time.Since(started).Milliseconds(), upstreamResponse.Header.Get("X-Request-Id")); err != nil {
 		_ = h.store.FailRequest(context.WithoutCancel(r.Context()), reservation.RequestID, "settlement_failed", time.Since(started).Milliseconds(), true)
@@ -773,10 +787,37 @@ func normalizeImageGeneration(body []byte, policy *postgres.SingleUseImagePolicy
 	return normalized, envelope, err
 }
 
-func validateImageGenerationResponse(body []byte, expectedCount int) (usage domain.Usage, usageFound, ok bool) {
+type imageInputDetails struct {
+	ImageTokens *int64 `json:"image_tokens"`
+	TextTokens  *int64 `json:"text_tokens"`
+}
+
+type imageUsage struct {
+	domain.Usage
+	details *imageInputDetails
+}
+
+// Some upstreams return only one of the two component counts.
+func (u imageUsage) imageInputs() (int64, bool) {
+	d := u.details
+	if d == nil || (d.ImageTokens == nil && d.TextTokens == nil) {
+		return 0, true // Text-only generation, or no inputs.
+	}
+	if d.TextTokens != nil && (*d.TextTokens < 0 || *d.TextTokens > u.InputTokens) {
+		return 0, false
+	}
+	if d.ImageTokens == nil {
+		return u.InputTokens - *d.TextTokens, true
+	}
+	n := *d.ImageTokens
+	return n, n >= 0 && n <= u.InputTokens && (d.TextTokens == nil || *d.TextTokens == u.InputTokens-n)
+}
+
+func validateImageGenerationResponse(body []byte, expectedCount int) (usage imageUsage, usageFound, ok bool) {
 	parsedUsage, found := parseUsage(body)
 	var response struct {
-		Data []struct {
+		RawUsage json.RawMessage `json:"usage"`
+		Data     []struct {
 			B64JSON string `json:"b64_json"`
 			URL     string `json:"url"`
 		} `json:"data"`
@@ -789,7 +830,14 @@ func validateImageGenerationResponse(body []byte, expectedCount int) (usage doma
 			return usage, false, false
 		}
 	}
-	return parsedUsage, found, true
+	var data struct {
+		Details *imageInputDetails `json:"input_tokens_details"`
+	}
+	// Bad optional billing metadata must not invalidate a delivered image.
+	if json.Unmarshal(response.RawUsage, &data) != nil || (data.Details != nil && data.Details.ImageTokens == nil && data.Details.TextTokens == nil) {
+		data.Details = nil
+	}
+	return imageUsage{Usage: parsedUsage, details: data.Details}, found, true
 }
 
 func estimatedImageGenerationCost(envelope imageGenerationEnvelope, price domain.ModelPrice) (int64, error) {
@@ -804,9 +852,9 @@ func estimatedImageGenerationCost(envelope imageGenerationEnvelope, price domain
 	}, price)
 }
 
-func imageGenerationSettlement(singleUse, tokenPriced bool, estimatedCost int64, usage domain.Usage, usageFound bool, price domain.ModelPrice, count int) (domain.RequestSettlement, error) {
+func imageGenerationSettlement(singleUse, tokenPriced bool, estimatedCost int64, usage imageUsage, usageFound bool, price domain.ModelPrice, count int) (domain.RequestSettlement, error) {
 	settlement := domain.RequestSettlement{
-		Usage: usage, ImageCostMicrousd: estimatedCost, ImageCount: int64(count), BillingSource: "fixed_image",
+		Usage: usage.Usage, ImageCostMicrousd: estimatedCost, ImageCount: int64(count), BillingSource: "fixed_image",
 	}
 	if singleUse || !tokenPriced {
 		return settlement, nil
@@ -815,7 +863,17 @@ func imageGenerationSettlement(singleUse, tokenPriced bool, estimatedCost int64,
 	if !usageFound || usage.OutputTokens <= 0 {
 		return settlement, nil
 	}
-	actualCost, err := billing.Cost(usage, price)
+	var actualCost int64
+	var err error
+	if price.Model == imagespec.Model25 {
+		imageTokens, valid := usage.imageInputs()
+		if !valid {
+			return settlement, nil
+		}
+		actualCost, err = billing.Image25Cost(usage.Usage, imageTokens, price)
+	} else {
+		actualCost, err = billing.Cost(usage.Usage, price)
+	}
 	if err != nil || actualCost <= 0 {
 		return domain.RequestSettlement{}, errors.New("calculate actual image token cost")
 	}

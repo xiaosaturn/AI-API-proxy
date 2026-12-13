@@ -338,12 +338,12 @@ function buildEndpointGuides(baseURL: string): EndpointGuide[] {
       method: 'POST',
       path: '/v1/images/generations',
       title: '根据提示词生成图片',
-	      description: '使用 GPT Image 模型根据文字提示生成图片。gpt-image-2 会优先直接使用符合官方规则的自定义画布；不符合时选择最接近的合法画布，并将结果处理为要求的精确像素。闲鱼订单的一次性 Key 固定使用 gpt-image-2，并锁定卖家创建时选择的图片数量、尺寸、质量和输出格式。',
+	      description: '使用 GPT Image 模型根据文字提示生成图片。gpt-image-2.5 和 gpt-image-2 会优先直接使用符合官方规则的自定义画布；不符合时选择最接近的合法画布，并将结果处理为要求的精确像素。闲鱼订单的一次性 Key 固定使用 gpt-image-2，并锁定卖家创建时选择的图片数量、尺寸、质量和输出格式。',
       contentType: 'application/json',
 	  imageSizePresets: true,
       parameters: [
         { name: 'prompt', required: true, description: '图片内容描述，建议同时写明主体、场景、风格、构图和光线。' },
-        { name: 'model', required: false, description: '支持 gpt-image-2、gpt-image-1.5、gpt-image-1、gpt-image-1-mini、chatgpt-image-latest；默认 gpt-image-2。一次性 Key 可省略，服务端会自动补齐。' },
+        { name: 'model', required: false, description: '支持 gpt-image-2.5、gpt-image-2、gpt-image-1.5、gpt-image-1、gpt-image-1-mini、chatgpt-image-latest；默认 gpt-image-2。一次性 Key 可省略，服务端会自动补齐。' },
         { name: 'size', required: false, description: '目标像素尺寸，格式为 WIDTHxHEIGHT；支持下方 45 个常用尺寸，也支持其他自定义尺寸，但宽和高都必须是 16 的倍数并位于 256–4096 px。一次性 Key 必须与卖家交付规格一致，也可以省略并由服务端补齐。' },
         { name: 'quality', required: false, description: '支持 low、medium、high；一次性 Key 必须与交付规格一致，也可以省略。' },
         { name: 'n', required: false, description: '生成数量为 1–10；一次性 Key 必须与订单数量一致，也可以省略。' },
@@ -351,7 +351,7 @@ function buildEndpointGuides(baseURL: string): EndpointGuide[] {
         { name: 'background', required: false, description: '背景设置；仅部分 GPT Image 模型支持透明背景。' },
       ],
       jsonExample: `{
-  "model": "gpt-image-2",
+  "model": "gpt-image-2.5",
   "prompt": "一只戴宇航头盔的橘猫，漂浮在土星环前，电影感光线",
   "size": "2048x1152",
   "quality": "medium",
@@ -362,7 +362,7 @@ function buildEndpointGuides(baseURL: string): EndpointGuide[] {
   -H "Authorization: Bearer $RELAY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "gpt-image-2",
+    "model": "gpt-image-2.5",
     "prompt": "一只戴宇航头盔的橘猫，漂浮在土星环前，电影感光线",
     "size": "2048x1152",
     "quality": "medium",
@@ -371,8 +371,8 @@ function buildEndpointGuides(baseURL: string): EndpointGuide[] {
   }'`,
       response: [
 		'结果位于 data 数组，Relay 会统一转换为 PNG，并在 data[].b64_json、data[].image_base64 返回完整 Base64；启用 COS 时还会提供 data[].url。实际宽高会严格等于 size。',
-		'gpt-image-2 的目标尺寸若满足边长为 16 的倍数、长宽比不超过 3:1、总像素 655360–8294400 且最长边不超过 3840，会原样发送给上游；否则映射到最接近的合法画布，再居中裁剪并缩放。',
-		'普通 Key 在上游返回 usage 时按实际文本输入与图片输出 Token 结算；缺少 usage 时按 OpenAI 官方画布输出 Token 公式与输入估算结算，不会再因缺少计费用量而暂停。',
+		'gpt-image-2.5 和 gpt-image-2 的目标尺寸若满足边长为 16 的倍数、长宽比不超过 3:1、总像素 655360–8294400 且最长边不超过 3840，会原样发送给上游；否则映射到最接近的合法画布，再居中裁剪并缩放。',
+		'普通 Key 使用 gpt-image-2.5 时，Relay 将模型名原样发给上游。返回有效 usage 时按 Token 结算，缺少用量时按画布方向和质量对应的单张回退价结算。gpt-image-2 仍使用原来的画布估算方式。',
       ],
       notes: [
 		'服务端图片请求总时限当前为 5 分钟，客户端建议设置为 5 分 15 秒左右，以便收到服务端返回的明确错误。',
@@ -396,7 +396,7 @@ function buildEndpointGuides(baseURL: string): EndpointGuide[] {
       parameters: [
         { name: 'image', required: true, description: '要编辑的本地图片文件；格式与大小限制取决于模型。' },
         { name: 'prompt', required: true, description: '编辑要求，应明确哪些内容保持不变、哪些内容需要修改。' },
-        { name: 'model', required: false, description: '默认 gpt-image-2；下方 45 个常用尺寸和其他自定义尺寸仅对 gpt-image-2 开放。一次性 Key 可省略，由服务端使用订单模型。' },
+        { name: 'model', required: false, description: '默认 gpt-image-2。gpt-image-2.5 和 gpt-image-2 均支持下方 45 个常用尺寸及自定义尺寸。一次性 Key 可省略，由服务端使用订单模型。' },
         { name: 'mask', required: false, description: '可选遮罩图片。透明区域通常表示需要编辑的位置。' },
         { name: 'size', required: false, description: '目标输出尺寸。支持下方全部常用尺寸，也支持其他 WIDTHxHEIGHT 自定义尺寸，但 width 和 height 都必须能被 16 整除。一次性 Key 最终以订单尺寸为准。' },
         { name: 'quality', required: false, description: '支持 low、medium、high，默认 medium；一次性 Key 最终以订单质量为准。' },
@@ -406,7 +406,7 @@ function buildEndpointGuides(baseURL: string): EndpointGuide[] {
       requestBodyNote: '此接口需要上传图片，使用 multipart/form-data，不能改成 JSON 请求体；gpt-image-2 会自动按高保真处理输入图，不要发送 input_fidelity 参数。完整表单参数已包含在下方 curl 示例中。',
       curlExample: `curl "${baseURL}/images/edits" \\
   -H "Authorization: Bearer $RELAY_API_KEY" \\
-  -F "model=gpt-image-2" \\
+  -F "model=gpt-image-2.5" \\
   -F "image=@./input.png" \\
   -F "prompt=保留主体不变，把背景改成日落时的海边" \\
   -F "size=2048x1152" \\
@@ -414,10 +414,11 @@ function buildEndpointGuides(baseURL: string): EndpointGuide[] {
   -F "output_format=png" \\
   -F "n=1"`,
       response: [
-        'gpt-image-2 的结果位于 data 数组，Relay 会统一返回 PNG Base64（data[].b64_json 和 data[].image_base64）；启用 COS 时同时提供 data[].url，图片实际宽高会严格等于 size。',
+        'gpt-image-2.5 和 gpt-image-2 的结果位于 data 数组，Relay 会统一返回 PNG Base64（data[].b64_json 和 data[].image_base64）；启用 COS 时同时提供 data[].url，图片实际宽高会严格等于 size。',
         'X-Relay-Output-Size 表示最终尺寸，X-Relay-Upstream-Size 表示实际发送给上游的合法画布尺寸。',
       ],
       notes: [
+        'gpt-image-2.5 编辑按文本输入、参考图输入和图片输出分别计费。缺少输出用量或无法区分输入类型时，按规格回退价结算。',
         '使用 curl -F 时不要手动填写 Content-Type；curl 会自动生成包含 boundary 的请求头。',
 		'自定义尺寸的 width 和 height 都必须能被 16 整除，否则接口返回 400 invalid_request_error。',
         '使用 mask 时，遮罩尺寸应与原图一致；具体格式限制以当前图片模型为准。',

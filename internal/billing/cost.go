@@ -25,24 +25,38 @@ func Cost(usage domain.Usage, price domain.ModelPrice) (int64, error) {
 		outputRate = price.LongContextOutputPerMillionMicrousd
 	}
 	cached := min(usage.CachedInputTokens, usage.InputTokens)
-	regularInput := usage.InputTokens - cached
-	inputCost, err := mulDivCeil(regularInput, inputRate, tokensPerMillion)
+	return tokenCost(usage.InputTokens-cached, inputRate, cached, cachedInputRate, usage.OutputTokens, outputRate, price.MultiplierPPM)
+}
+
+// Image25Cost splits the direct Images API input into text and reference images.
+// Unlike Responses, direct Images requests have no cached-input discount.
+// Apply the account multiplier once, after summing all three components.
+func Image25Cost(usage domain.Usage, imageTokens int64, price domain.ModelPrice) (int64, error) {
+	const imageInputRate = 8_000_000 // micro-USD per million image input tokens
+	if imageTokens < 0 || imageTokens > usage.InputTokens || usage.OutputTokens < 0 {
+		return 0, errors.New("invalid image token usage")
+	}
+	return tokenCost(usage.InputTokens-imageTokens, price.InputPerMillionMicrousd, imageTokens, imageInputRate,
+		usage.OutputTokens, price.OutputPerMillionMicrousd, price.MultiplierPPM)
+}
+
+func tokenCost(input, inputRate, secondary, secondaryRate, output, outputRate, multiplier int64) (int64, error) {
+	inputCost, err := mulDivCeil(input, inputRate, tokensPerMillion)
 	if err != nil {
 		return 0, err
 	}
-	cachedCost, err := mulDivCeil(cached, cachedInputRate, tokensPerMillion)
+	secondaryCost, err := mulDivCeil(secondary, secondaryRate, tokensPerMillion)
 	if err != nil {
 		return 0, err
 	}
-	outputCost, err := mulDivCeil(usage.OutputTokens, outputRate, tokensPerMillion)
+	outputCost, err := mulDivCeil(output, outputRate, tokensPerMillion)
 	if err != nil {
 		return 0, err
 	}
-	if inputCost > math.MaxInt64-cachedCost || inputCost+cachedCost > math.MaxInt64-outputCost {
+	if inputCost > math.MaxInt64-secondaryCost || inputCost+secondaryCost > math.MaxInt64-outputCost {
 		return 0, errors.New("calculated cost overflows int64")
 	}
-	baseCost := inputCost + cachedCost + outputCost
-	multiplier := price.MultiplierPPM
+	baseCost := inputCost + secondaryCost + outputCost
 	// Keep in-memory callers created before multiplier support at the historical
 	// 1x behavior. Persisted prices always have a positive database value.
 	if multiplier == 0 {

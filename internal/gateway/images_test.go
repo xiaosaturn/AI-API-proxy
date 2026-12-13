@@ -179,12 +179,12 @@ func TestImageGenerationTokenEstimateAndSettlement(t *testing.T) {
 		t.Fatalf("estimated image cost = %d, %v; want 53960", estimate, err)
 	}
 
-	actualUsage := domain.Usage{InputTokens: 100, OutputTokens: 1756}
+	actualUsage := imageUsage{Usage: domain.Usage{InputTokens: 100, OutputTokens: 1756}}
 	actual, err := imageGenerationSettlement(false, true, estimate, actualUsage, true, price, 1)
 	if err != nil || actual.ImageCostMicrousd != 53_180 || actual.BillingSource != "image_token_usage" {
 		t.Fatalf("actual settlement = %+v, %v", actual, err)
 	}
-	fallback, err := imageGenerationSettlement(false, true, estimate, domain.Usage{}, false, price, 1)
+	fallback, err := imageGenerationSettlement(false, true, estimate, imageUsage{}, false, price, 1)
 	if err != nil || fallback.ImageCostMicrousd != estimate || fallback.BillingSource != "image_token_estimate" {
 		t.Fatalf("fallback settlement = %+v, %v", fallback, err)
 	}
@@ -352,5 +352,33 @@ func TestMarketplaceImage25KeepsModelAndCanvas(t *testing.T) {
 	}
 	if _, _, err := normalizeImageGeneration([]byte(`{"model":"gpt-image-2.5-unknown","prompt":"poster"}`), nil); err == nil {
 		t.Fatal("unknown model accepted")
+	}
+}
+
+func TestImage25BillingDetails(t *testing.T) {
+	price := domain.ModelPrice{Model: imagespec.Model25, InputPerMillionMicrousd: 5_000_000, CachedInputPerMillionMicrousd: 1_250_000, OutputPerMillionMicrousd: 30_000_000, MultiplierPPM: 500_000}
+	for _, tc := range []struct {
+		name, details, source string
+		want                  int64
+	}{
+		{"text and image", `{"image_tokens":8,"text_tokens":3,"cached_tokens":2}`, "image_token_usage", 70},
+		{"image count only", `{"image_tokens":8}`, "image_token_usage", 70},
+		{"text count only", `{"text_tokens":3}`, "image_token_usage", 70},
+		{"no discount on direct generation", `{"cached_tokens":10}`, "image_token_usage", 58},
+		{"conflicting split", `{"image_tokens":9,"text_tokens":3}`, "image_token_estimate", 6585},
+		{"negative count", `{"image_tokens":-1}`, "image_token_estimate", 6585},
+		{"excess count", `{"image_tokens":12}`, "image_token_estimate", 6585},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"data":[{"b64_json":"aGVsbG8="}],"usage":{"input_tokens":11,"output_tokens":2,"input_tokens_details":` + tc.details + `}}`)
+			usage, found, ok := validateImageGenerationResponse(body, 1)
+			if !ok || !found {
+				t.Fatal("missing usage")
+			}
+			settled, err := imageGenerationSettlement(false, true, 6585, usage, found, price, 1)
+			if err != nil || settled.BillingSource != tc.source || settled.ImageCostMicrousd != tc.want {
+				t.Fatalf("%+v, %v", settled, err)
+			}
+		})
 	}
 }
