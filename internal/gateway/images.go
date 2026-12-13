@@ -113,8 +113,10 @@ func (h *Handler) ImagesGenerations(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		imagePrice = price
-		tokenPriced = envelope.Model == imagespec.Model && price.InputPerMillionMicrousd > 0 && price.OutputPerMillionMicrousd > 0
-		if tokenPriced {
+		tokenPriced = (envelope.Model == imagespec.Model || envelope.Model == imagespec.Model25) && price.InputPerMillionMicrousd > 0 && price.OutputPerMillionMicrousd > 0
+		// Only GPT Image 2 has a local output-token estimate. For 2.5 reserve
+		// its own configured per-image fallback, then settle using actual usage.
+		if tokenPriced && envelope.Model == imagespec.Model {
 			imageCost, err = estimatedImageGenerationCost(envelope, price)
 		} else {
 			imageCost, err = billing.ImageCost(int64(envelope.N), price)
@@ -289,7 +291,7 @@ func (h *Handler) proxyImageUpload(w http.ResponseWriter, r *http.Request, endpo
 		}
 	}
 	upstreamBody := body
-	if endpoint == "/images/edits" && envelope.Model == imagespec.Model {
+	if endpoint == "/images/edits" && imagespec.UsesImage2Canvas(envelope.Model) {
 		upstreamBody, err = rewriteMultipartFields(body, contentType, map[string]string{
 			"model":         envelope.Model,
 			"size":          envelope.UpstreamSize,
@@ -404,7 +406,7 @@ func (h *Handler) proxyImageUpload(w http.ResponseWriter, r *http.Request, endpo
 	}
 	processingCtx, cancelProcessing := h.imageProcessingContext(r.Context())
 	defer cancelProcessing()
-	if endpoint == "/images/edits" && envelope.Model == imagespec.Model {
+	if endpoint == "/images/edits" && imagespec.UsesImage2Canvas(envelope.Model) {
 		responseBody, err = normalizeImageGenerationResponse(processingCtx, h.client, responseBody, envelope.Size, envelope.OutputFormat, envelope.Quality, envelope.N)
 		if err != nil {
 			slog.Error("normalize edited image dimensions failed", "request_id", reservation.RequestID,
@@ -438,7 +440,7 @@ func (h *Handler) proxyImageUpload(w http.ResponseWriter, r *http.Request, endpo
 		return
 	}
 	_ = h.store.SetOpenAIHealth(context.WithoutCancel(r.Context()), channel.ID, true)
-	if endpoint == "/images/edits" && envelope.Model == imagespec.Model {
+	if endpoint == "/images/edits" && imagespec.UsesImage2Canvas(envelope.Model) {
 		w.Header().Set("X-Relay-Output-Size", envelope.Size)
 		w.Header().Set("X-Relay-Upstream-Size", envelope.UpstreamSize)
 	}
@@ -523,7 +525,7 @@ func parseImageUploadRequest(body []byte, contentType, endpoint string) (imageUp
 		if !imagespec.ValidFormat(envelope.OutputFormat) {
 			return envelope, errors.New("图片格式只能是 png、jpeg 或 webp")
 		}
-		if envelope.Model == imagespec.Model {
+		if imagespec.UsesImage2Canvas(envelope.Model) {
 			targetSize, _, sizeErr := imagespec.NormalizeTargetSize(envelope.Size)
 			if sizeErr != nil {
 				return envelope, sizeErr
@@ -745,7 +747,7 @@ func normalizeImageGeneration(body []byte, policy *postgres.SingleUseImagePolicy
 	}
 	envelope.BillingSize = billingSize
 	envelope.UpstreamSize = billingSize
-	if envelope.Model == imagespec.Model {
+	if imagespec.UsesImage2Canvas(envelope.Model) {
 		upstreamSize, upstreamErr := imagespec.OfficialSize(envelope.Size)
 		if upstreamErr != nil {
 			return nil, envelope, upstreamErr

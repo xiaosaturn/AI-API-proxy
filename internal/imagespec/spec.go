@@ -9,6 +9,7 @@ import (
 
 const (
 	Model          = "gpt-image-2"
+	Model25        = "gpt-image-2.5"
 	DefaultSize    = "1024x1024"
 	DefaultQuality = "medium"
 	DefaultFormat  = "png"
@@ -37,7 +38,8 @@ type TargetSizeGroup struct {
 }
 
 var Models = []string{
-	"gpt-image-2",
+	Model,
+	Model25,
 	"gpt-image-1.5",
 	"gpt-image-1",
 	"gpt-image-1-mini",
@@ -87,6 +89,7 @@ var Formats = []string{"png", "jpeg", "webp"}
 var VariationSizes = []string{"256x256", "512x512", "1024x1024"}
 
 func ValidSize(value string) bool          { return contains(Sizes, value) }
+func UsesImage2Canvas(model string) bool   { return model == Model || model == Model25 }
 func ValidModel(value string) bool         { return contains(Models, value) }
 func ValidQuality(value string) bool       { return contains(Qualities, value) }
 func ValidFormat(value string) bool        { return contains(Formats, value) }

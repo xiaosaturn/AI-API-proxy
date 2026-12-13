@@ -331,3 +331,26 @@ func TestParseImageUploadRejectsWrongShape(t *testing.T) {
 		t.Fatal("unsupported variation model was accepted")
 	}
 }
+
+func TestMarketplaceImage25KeepsModelAndCanvas(t *testing.T) {
+	for _, size := range []string{"1024x1024", "1024x1536", "1536x1024", "2048x1152"} {
+		t.Run(size, func(t *testing.T) {
+			req := []byte(`{"model":"gpt-image-2.5","prompt":"招聘海报","quality":"medium","size":"` + size + `"}`)
+			body, gen, err := normalizeImageGeneration(req, nil)
+			if err != nil || gen.Model != "gpt-image-2.5" || gen.UpstreamSize != size || !bytes.Contains(body, []byte(`"model":"gpt-image-2.5"`)) {
+				t.Fatalf("generation: %+v %v", gen, err)
+			}
+			form, ct := multipartImageBody(t, map[string]string{"prompt": "edit", "model": "gpt-image-2.5", "quality": "medium", "size": size})
+			edit, err := parseImageUploadRequest(form, ct, "/images/edits")
+			if err != nil || edit.Model != gen.Model || edit.UpstreamSize != size || edit.BillingSize != gen.BillingSize {
+				t.Fatalf("edit: %+v %v", edit, err)
+			}
+		})
+	}
+	if _, _, err := normalizeImageGeneration([]byte(`{"model":"gpt-image-2.5","prompt":"poster"}`), testSingleUsePolicy()); err == nil {
+		t.Fatal("a key restricted to gpt-image-2 must not allow 2.5")
+	}
+	if _, _, err := normalizeImageGeneration([]byte(`{"model":"gpt-image-2.5-unknown","prompt":"poster"}`), nil); err == nil {
+		t.Fatal("unknown model accepted")
+	}
+}
