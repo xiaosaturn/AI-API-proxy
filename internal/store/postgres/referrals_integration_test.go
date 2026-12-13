@@ -38,6 +38,9 @@ func TestReferralAccounting(t *testing.T) {
 		must(pool.QueryRow(ctx, sql, args...).Scan(&n))
 		return n
 	}
+	// This fixture starts with legacy wallet funds and no funding lots.
+	// Disable the signup bonus before creating users in this isolated schema.
+	exec(`UPDATE referral_settings SET registration_bonus_microusd=0 WHERE singleton`)
 	admin, err := store.CreateBootstrapAdmin(ctx, "admin@example.invalid", "Admin", "test")
 	must(err)
 	must(store.CreateBootstrapInvite(ctx, "legacy-code", "legacy-code", "legacy note", admin.ID))
@@ -64,7 +67,7 @@ func TestReferralAccounting(t *testing.T) {
 	if scalar(`SELECT count(*) FROM referral_relations WHERE referred_user_id=$1`, parent.ID) != 0 {
 		t.Fatal("legacy signup attributed")
 	}
-	exec(`UPDATE wallet_accounts SET balance_microusd=1000000 WHERE user_id=$1`, child.ID)
+	exec(`UPDATE wallet_accounts SET balance_microusd=1000000, referral_funding_initialized=false WHERE user_id=$1`, child.ID)
 	_, err = store.CreditUser(ctx, admin.ID, child.ID, 1000000, "not paid")
 	must(err)
 	recharge := postgres.ReferralRecharge{Email: child.Email, PaymentReference: "real-payment-1", PaidCNYFen: 15000, PaidMicrousd: 20000000, BonusMicrousd: 2000000}

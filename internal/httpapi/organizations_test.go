@@ -370,8 +370,11 @@ func TestEnterpriseIsolationAndBilling(t *testing.T) {
 		must(store.CreateBootstrapInvite(ctx, "personal-invite-digest", "fixture-cipher", "personal registration", platform))
 		u, e := store.CreateUserWithInvite(ctx, "personal-invite-digest", "new-personal@example.invalid", "new personal", hash, material("rly_live_new_personal"))
 		must(e)
-		if u.Organization != nil || u.OrganizationID != "" || u.BalanceMicrousd != 0 {
+		if u.Organization != nil || u.OrganizationID != "" {
 			t.Fatal("personal registration assigned enterprise")
+		}
+		if u.BalanceMicrousd != 10_000_000 {
+			t.Fatalf("unexpected default registration bonus: %d", u.BalanceMicrousd)
 		}
 		_, e = store.CreditUser(ctx, platform, u.ID, 3_000_000, "personal allowance")
 		must(e)
@@ -385,7 +388,7 @@ func TestEnterpriseIsolationAndBilling(t *testing.T) {
 		must(store.FinalizeRequest(ctx, r.RequestID, domain.RequestSettlement{TextCostMicrousd: 100_000, BillingSource: "token_usage"}, 10, "personal-test"))
 		who, e := store.FindAuthUser(ctx, u.Email)
 		must(e)
-		if who.BalanceMicrousd != 2_900_000 {
+		if who.BalanceMicrousd != u.BalanceMicrousd+2_900_000 {
 			t.Fatal("personal billing changed")
 		}
 		check(9_000_000, 1_000_000, 0)
