@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 48">
+  <defs>
+    <linearGradient id="planet" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#67bcff"/><stop offset=".6" stop-color="#2866ff"/><stop offset="1" stop-color="#243bc2"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-29 26 24)">
+    <circle cx="26" cy="24" r="17.5" fill="url(#planet)"/>
+    <path d="M8 19C-16 33 68 33 44 19C73 38-21 38 8 19" fill="#fff" transform="translate(0 -2)"/>
+    <path d="M8 19C-16 33 68 33 44 19C73 39-21 39 8 19" fill="#2962fc"/>
+  </g>
+  <path d="m43 0 1.5 4.5L49 6l-4.5 1.5L43 12l-1.5-4.5L37 6l4.5-1.5Z" fill="#ffad35"/>
+</svg>

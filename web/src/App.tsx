@@ -4,25 +4,27 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { apiFetch } from './api/client'
 import { Loading } from './components/Feedback'
 import { Shell } from './components/Shell'
-import { AdminAuditPage } from './pages/AdminAuditPage'
-import { AdminCallLogsPage } from './pages/AdminCallLogsPage'
-import { AdminOpenAIPage } from './pages/AdminOpenAIPage'
-import { AdminPricesPage } from './pages/AdminPricesPage'
-import { AdminImageKeysPage } from './pages/AdminImageKeysPage'
-import { AdminUsersPage } from './pages/AdminUsersPage'
-import { AdminSystemPage } from './pages/AdminSystemPage'
 import { AuthPage } from './pages/AuthPage'
 import { DashboardPage } from './pages/DashboardPage'
-import { DocsPage } from './pages/DocsPage'
 import { KeysPage } from './pages/KeysPage'
-import { ImageGeneratorPage } from './pages/ImageGeneratorPage'
 import { LandingPage } from './pages/LandingPage'
+import { MarketplacePage } from './pages/MarketplacePage'
+import { getIndustry, getService } from './data/marketplace'
 import { LegalPage } from './pages/LegalPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PricingPage } from './pages/PricingPage'
 import { UsagePage } from './pages/UsagePage'
 import type { User } from './types'
 
+const ImageGeneratorPage = lazy(() => import('./pages/ImageGeneratorPage').then(m => ({ default: m.ImageGeneratorPage })))
+const DocsPage = lazy(() => import('./pages/DocsPage').then(m => ({ default: m.DocsPage })))
+const AdminPricesPage = lazy(() => import('./pages/AdminPricesPage').then(m => ({ default: m.AdminPricesPage })))
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then(m => ({ default: m.AdminUsersPage })))
+const AdminImageKeysPage = lazy(() => import('./pages/AdminImageKeysPage').then(m => ({ default: m.AdminImageKeysPage })))
+const AdminSystemPage = lazy(() => import('./pages/AdminSystemPage').then(m => ({ default: m.AdminSystemPage })))
+const AdminOpenAIPage = lazy(() => import('./pages/AdminOpenAIPage').then(m => ({ default: m.AdminOpenAIPage })))
+const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage').then(m => ({ default: m.AdminAuditPage })))
+const AdminCallLogsPage = lazy(() => import('./pages/AdminCallLogsPage').then(m => ({ default: m.AdminCallLogsPage })))
 const ContentStudioPage = lazy(() => import('./pages/ContentStudioPage').then((module) => ({ default: module.ContentStudioPage })))
 const CommerceStudioPage = lazy(() => import('./pages/CommerceStudioPage').then((module) => ({ default: module.CommerceStudioPage })))
 const OrganizationsPage = lazy(() => import('./pages/OrganizationsPage').then(m=>({default:m.OrganizationsPage})))
@@ -32,7 +34,9 @@ const ReferralsPage = lazy(() => import('./pages/ReferralsPage').then(m=>({defau
 
 type MeResult = { user: User }
 
+const marketRoutes = ['/', '/shop', '/industry/:id', '/product/:id', '/cases']
 const pageTitles: Record<string, string> = {
+  '/developer': '开发者服务',
   '/generate': '在线生图',
   '/commerce-studio': '电商做图',
   '/content-studio': '图文创作',
@@ -63,6 +67,7 @@ export default function App() {
   const client = useQueryClient()
   const me = useQuery({ queryKey: ['me'], queryFn: () => apiFetch<MeResult>('/api/me'), retry: false })
   const user = me.data?.user
+  const { pathname, hash } = useLocation()
   const logout = useMutation({
     mutationFn: () => apiFetch<void>('/api/auth/logout', { method: 'POST' }),
     onSettled: () => {
@@ -72,13 +77,19 @@ export default function App() {
   })
   const authenticated = (nextUser: User) => client.setQueryData<MeResult>(['me'], { user: nextUser })
 
+  // Keep bookmarked Relay sections reachable after moving the landing page.
+  if (pathname === '/' && ['#capabilities', '#workflow', '#security'].includes(hash)) {
+    return <Navigate to={'/developer' + hash} replace />
+  }
+
   return (
     <>
       <PageMetadata />
       <ScrollToTop />
       <Routes>
-        <Route path="/" element={<LandingPage user={user} />} />
-        <Route path="/generate" element={<ImageGeneratorPage />} />
+        {marketRoutes.map(path => <Route key={path} path={path} element={<MarketplacePage signedIn={!!user} />} />)}
+        <Route path="/developer" element={<LandingPage user={user} />} />
+        <Route path="/generate" element={<Suspense fallback={<AuthLoading />}><ImageGeneratorPage /></Suspense>} />
         <Route path="/commerce-studio" element={<Suspense fallback={<AuthLoading />}><CommerceStudioPage /></Suspense>} />
         <Route path="/content-studio" element={<Suspense fallback={<AuthLoading />}><ContentStudioPage /></Suspense>} />
         <Route path="/terms" element={<LegalPage kind="terms" />} />
@@ -86,7 +97,7 @@ export default function App() {
         <Route path="/refund-policy" element={<LegalPage kind="refund" />} />
         <Route path="/login" element={me.isPending ? <AuthLoading /> : user ? <Navigate to="/console" replace /> : <AuthPage mode="login" onAuthenticated={authenticated} />} />
         <Route path="/register" element={me.isPending ? <AuthLoading /> : user ? <Navigate to="/console" replace /> : <AuthPage mode="register" onAuthenticated={authenticated} />} />
-        <Route path="/console/*" element={me.isPending ? <AuthLoading /> : user ? <ConsoleRoutes user={user} onLogout={() => logout.mutate()} /> : <Navigate to="/login" replace />} />
+        <Route path="/console/*" element={me.isPending ? <AuthLoading /> : user ? <Suspense fallback={<AuthLoading />}><ConsoleRoutes user={user} onLogout={() => logout.mutate()} /></Suspense> : <Navigate to="/login" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </>
@@ -97,18 +108,29 @@ function PageMetadata() {
   const { pathname } = useLocation()
   useEffect(() => {
     const normalizedPath = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
-    document.title = normalizedPath === '/'
-      ? 'Relay · AI API Gateway'
+    const [, section, id] = normalizedPath.toLowerCase().split('/')
+    const marketTitle = section === 'product' ? getService(id)?.name ?? '服务未找到'
+      : section === 'industry' ? getIndustry(id) ?? '分类未找到'
+      : section === 'shop' ? '全部服务' : section === 'cases' ? '制作案例' : ''
+    const market = normalizedPath === '/' || !!marketTitle
+    document.title = market
+      ? marketTitle ? marketTitle + ' · 小土星 AI 超市' : '小土星 AI 超市 · 商户与企业服务'
       : `${normalizedPath.startsWith('/console/admin/organizations/') ? '公司详情' : normalizedPath.startsWith('/console/organization') ? '公司工作台' : pageTitles[normalizedPath] ?? '页面未找到'} · Relay`
+    document.querySelector('link[rel="icon"]')?.setAttribute('href', market ? '/saturn.svg' : '/favicon.svg')
+    document.querySelector('meta[name="description"]')?.setAttribute('content', market
+      ? (section === 'product' && getService(id)?.description) || '小土星 AI 超市，为门店与企业提供餐饮美图、电商主图、促销海报与图文服务。'
+      : 'Relay API 接入与管理控制台')
   }, [pathname])
   return null
 }
 
 function ScrollToTop() {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
-  }, [pathname])
+    const target = hash && document.getElementById(hash.slice(1))
+    if (target) target.scrollIntoView()
+    else window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [pathname, hash])
   return null
 }
 

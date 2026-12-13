@@ -62,6 +62,14 @@ const landingTools = [
 
 const releaseNotes = [
   {
+    date: '2026-12-13T21:30:00+08:00',
+    displayDate: '2026.12.13',
+    category: '网站改版',
+    title: '小土星 AI 超市开放服务浏览',
+    summary: '首页新增服务目录、行业筛选和制作案例，Relay 入口移至开发者服务。',
+    items: ['支持按需求搜索服务与查看参考价', '原控制台、API 地址及图片工具路径不变'],
+  },
+  {
     date: '2026-12-13',
     displayDate: '2026.12.13',
     category: '模型目录',
@@ -157,7 +165,7 @@ export function LandingPage({ user }: { user?: User }) {
     <div className="landing-page">
       <header className="landing-header">
         <div className="landing-container landing-nav">
-          <Link className="landing-brand" to="/" aria-label="Relay 首页"><span className="brand-mark"><ShieldCheck size={20} /></span><strong>Relay</strong></Link>
+          <Link className="landing-brand" to="/" aria-label="返回小土星 AI 超市"><span className="brand-mark"><ShieldCheck size={20} /></span><strong>Relay</strong></Link>
           <nav aria-label="首页导航">
             {landingSections.map(({ id, label }) => (
               <a

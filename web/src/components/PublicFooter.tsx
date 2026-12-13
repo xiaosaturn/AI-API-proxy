@@ -36,15 +36,21 @@ export function InvitationHelp({ className = '' }: { className?: string }) {
   )
 }
 
-export function PublicFooter() {
+export function PublicFooter({ marketplace = false }: { marketplace?: boolean }) {
   return (
     <footer className="public-footer">
       <div className="public-footer-container public-footer-main">
         <div className="public-footer-brand">
-          <Link className="landing-brand" to="/" aria-label="Relay 首页">
-            <span className="brand-mark"><ShieldCheck size={18} /></span><strong>Relay</strong>
-          </Link>
-          <p>面向受邀用户和图片服务客户的 AI API 接入平台，提供统一鉴权、额度管理和用量结算。</p>
+          {marketplace ? <>
+            <Link className="landing-brand" to="/"><img width="40" height="38" src="/saturn.svg" alt="" />小土星 AI 超市</Link>
+            <p>为门店和企业制作商品图、营销海报与宣传文案。</p>
+            <Link className="market-dev" to="/developer">Relay 开发者服务</Link>
+          </> : <>
+            <Link className="landing-brand" to="/developer" aria-label="Relay 开发者服务">
+              <span className="brand-mark"><ShieldCheck size={18} /></span><strong>Relay</strong>
+            </Link>
+            <p>面向受邀用户和图片服务客户的 AI API 接入平台，提供统一鉴权、额度管理和用量结算。</p>
+          </>}
         </div>
         <div className="public-footer-group">
           <strong>协议与政策</strong>
@@ -66,7 +72,7 @@ export function PublicFooter() {
       </div>
       <div className="public-footer-bottom">
         <div className="public-footer-container">
-          <span>© 2026 Relay</span>
+          <span>© 2026 {marketplace ? '小土星 AI 超市' : 'Relay'}</span>
           <span>{operatorName}</span>
         </div>
       </div>
